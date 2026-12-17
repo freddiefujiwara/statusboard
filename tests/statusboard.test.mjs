@@ -63,6 +63,7 @@ test("APP_LINKS lists Gemini, Dot and Claude duet with icons and tap targets", (
   assert.equal(new Set(APP_LINKS.map((a) => a.icon)).size, 3);
   assert.equal(APP_LINKS[2].color, "#ff8c42");
   assert.equal(APP_LINKS[0].url, "googlegemini://");
+  assert.equal(APP_LINKS[2].url, "https://claude.ai/duet");
   for (const app of APP_LINKS) {
     assert.ok(app.url.includes("://"), `${app.name} has a URL`);
   }
