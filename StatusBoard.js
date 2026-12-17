@@ -32,15 +32,18 @@ const MOCK = {
 //   Gemini app (single community report; verify on device).
 // - Dot: Dot lives inside the ChatGPT app; chatgpt:// opens that app
 //   (not Dot directly).
-// - Claude duet: hatch:// opens the Muse app (unofficial,
-//   user-confirmed). The display name is "Claude duet" even though
-//   the scheme is hatch://.
+// - Claude duet: a separate standalone app from Claude itself.
+//   hatch:// opens Muse, not Claude duet (confirmed on device
+//   2026-12-17), and no dedicated URL scheme for Claude duet was
+//   found in official documentation. https://claude.ai/duet is
+//   used instead: it may open the app via universal link, and
+//   otherwise opens the web version. Verify on device.
 // The symbols are plain text glyphs so they render reliably in
 // Scriptable and the three items stay visually distinct.
 const APP_LINKS = [
   { name: "Gemini", icon: "✦", color: "#a78bfa", url: "googlegemini://" },
   { name: "Dot", icon: "●", color: "#f5f5f7", url: "chatgpt://" },
-  { name: "Claude duet", icon: "✳", color: "#ff8c42", url: "hatch://" },
+  { name: "Claude duet", icon: "✳", color: "#ff8c42", url: "https://claude.ai/duet" },
 ];
 
 // The label shown for one item in the bottom-right icon row.
