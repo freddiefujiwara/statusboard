@@ -1,27 +1,55 @@
 // Unit tests for the pure logic in StatusBoard.js.
 // Run with: node --test tests/statusboard.test.mjs
-// All data here is dummy data.
+// All data here is dummy data (no real names, amounts, or times).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const {
-  MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
-  headerText, weatherLine, eventLines, rightTopCells, appIconLabel, smallLine,
+  API_URL, KEYCHAIN_KEY, EMPTY_DATA,
+  APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
+  headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
+  smallLine, reactionText, formatSignedPercent, formatSignedCount,
+  formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
+  resolveDisplayData, apiUrl,
 } =
   require("../StatusBoard.js");
 
+// Dummy payload in the statusboard-gas response shape.
 const DUMMY = {
-  weather: { icon: "☁️", min: 5, max: 12, precip: 20 },
+  ok: true,
+  generatedAt: "2030-01-01T08:00:00+09:00",
+  weather: {
+    summary: "くもり", icon: "☁️",
+    tempMax: 12, tempMin: 5, precipChance: 20,
+    asOf: "2030-01-01T07:00:00+09:00",
+  },
   events: {
     today: [{ start: "2030-01-01T15:00:00+09:00", title: "作業" }],
     tomorrow: [{ start: "2030-01-02T10:00:00+09:00", title: "会議" }],
+    next: { start: "2030-01-01T15:00:00+09:00", title: "作業" },
+    asOf: "2030-01-01T08:00:00+09:00",
   },
-  asset: { delta: "-0.2%" },
-  social: { followersDelta: "-3", reactions: 5 },
-  health: { sleep: "6.0h" },
+  health: {
+    weightDeltaKg: -0.3, weightAsOf: "2030-01-01T07:10:00+09:00",
+    sleepMinutes: 360, sleepAsOf: "2030-01-01",
+  },
+  asset: {
+    netAssets: 10000000, delta: -20000, deltaPercent: -0.2,
+    asOf: "2030-01-01T07:30:00+09:00",
+  },
+  tasks: null,
+  reader: { unread: 42, asOf: "2030-01-01T08:00:00+09:00" },
+  gmail: null,
+  social: {
+    followers: 1000, followersDelta: -3, newComments: 2, reactions: 5,
+    asOf: "2030-01-01T07:00:00+09:00",
+  },
+  ai: null,
+  alarm: null,
 };
 
 test("headerText formats weekday and day of month", () => {
@@ -34,6 +62,19 @@ test("headerText formats weekday and day of month", () => {
 
 test("weatherLine shows icon, min/max temperature and rain chance", () => {
   assert.equal(weatherLine(DUMMY), "☁️ 5°/12° 降水20%");
+});
+
+test("weatherLine reads — for a null section and missing fields", () => {
+  assert.equal(weatherLine({ weather: null }), "—");
+  assert.equal(weatherLine(EMPTY_DATA), "—");
+  assert.equal(weatherLine(null), "—");
+  // Partial data keeps the line, with — in place of missing fields.
+  assert.equal(
+    weatherLine({ weather: { icon: "☀️", tempMin: null, tempMax: 10, precipChance: null } }),
+    "☀️ —/10° 降水—"
+  );
+  // Summary alone is shown as-is.
+  assert.equal(weatherLine({ weather: { summary: "くもり" } }), "くもり");
 });
 
 test("left column tap targets are Yahoo Weather app and Google Calendar", () => {
@@ -55,8 +96,47 @@ test("rightTopCells builds a 2x2 grid with per-cell tap targets", () => {
   assert.equal(HEALTH_URL, "x-apple-health://");
 });
 
+test("rightTopCells reads — for null sections", () => {
+  assert.deepEqual(
+    rightTopCells(EMPTY_DATA).flat().map((c) => c.text),
+    ["資産 —", "フォロワー —", "反応 —", "睡眠 —"]
+  );
+  assert.deepEqual(
+    rightTopCells(null).flat().map((c) => c.text),
+    ["資産 —", "フォロワー —", "反応 —", "睡眠 —"]
+  );
+});
+
+test("reactionText falls back to reader unread, labelled 未読", () => {
+  assert.equal(reactionText(DUMMY), "反応 5");
+  const noSocial = { ...DUMMY, social: null };
+  assert.equal(reactionText(noSocial), "未読 42");
+  const noReactions = {
+    ...DUMMY,
+    social: { followers: 1000, followersDelta: 1, reactions: null },
+  };
+  assert.equal(reactionText(noReactions), "未読 42");
+  assert.equal(reactionText({ social: null, reader: null }), "反応 —");
+});
+
 test("smallLine shows asset delta and reactions", () => {
   assert.equal(smallLine(DUMMY), "資産 -0.2% ・ 反応 5");
+  assert.equal(smallLine(EMPTY_DATA), "資産 — ・ 反応 —");
+});
+
+test("number formatters sign, round, and read — when missing", () => {
+  assert.equal(formatSignedPercent(0.4), "+0.4%");
+  assert.equal(formatSignedPercent(-0.2), "-0.2%");
+  assert.equal(formatSignedPercent(0), "0.0%");
+  assert.equal(formatSignedPercent(null), "—");
+  assert.equal(formatSignedPercent(undefined), "—");
+  assert.equal(formatSignedCount(12), "+12");
+  assert.equal(formatSignedCount(-3), "-3");
+  assert.equal(formatSignedCount(0), "0");
+  assert.equal(formatSignedCount(null), "—");
+  assert.equal(formatSleep(402), "6.7h");
+  assert.equal(formatSleep(360), "6.0h");
+  assert.equal(formatSleep(null), "—");
 });
 
 test("APP_LINKS lists Gemini, Dot and Claude duet with icons and tap targets", () => {
@@ -78,19 +158,6 @@ test("appIconLabel shows symbol and name for the icon row", () => {
     "● Dot",
     "✳ Claude duet",
   ]);
-});
-
-test("MOCK data has the shape the widget builders expect", () => {
-  assert.equal(typeof MOCK.weather.icon, "string");
-  assert.equal(typeof MOCK.weather.min, "number");
-  assert.equal(typeof MOCK.weather.max, "number");
-  assert.equal(typeof MOCK.weather.precip, "number");
-  assert.ok(weatherLine(MOCK).length > 0);
-  assert.ok(Array.isArray(MOCK.events.today));
-  assert.ok(Array.isArray(MOCK.events.tomorrow));
-  assert.ok(eventLines(MOCK.events, new Date()).length > 0);
-  assert.deepEqual(rightTopCells(MOCK).map((r) => r.length), [2, 2]);
-  assert.ok(smallLine(MOCK).length > 0);
 });
 
 test("eventLines shows upcoming today+tomorrow events, nearest first", () => {
@@ -124,8 +191,83 @@ test("eventLines falls through to tomorrow with a 明日 prefix", () => {
   ]);
 });
 
-test("eventLines reads 予定なし when nothing is upcoming", () => {
+test("eventLines reads 予定なし when nothing is upcoming, — when null", () => {
   const now = new Date("2030-01-01T20:00:00+09:00");
   assert.deepEqual(eventLines({ today: [], tomorrow: [] }, now), ["予定なし"]);
-  assert.deepEqual(eventLines(null, now), ["予定なし"]);
+  // A null section is a failure, not "no events".
+  assert.deepEqual(eventLines(null, now), ["—"]);
+  assert.deepEqual(eventLines(undefined, now), ["—"]);
+});
+
+test("isValidPayload requires ok:true", () => {
+  assert.equal(isValidPayload(DUMMY), true);
+  assert.equal(isValidPayload({ ok: false }), false);
+  assert.equal(isValidPayload(null), false);
+  assert.equal(isValidPayload("ok"), false);
+  assert.equal(isValidPayload([{ ok: true }]), false);
+});
+
+test("parseCachedPayload round-trips and rejects junk", () => {
+  assert.deepEqual(parseCachedPayload(JSON.stringify(DUMMY)), DUMMY);
+  assert.equal(parseCachedPayload(""), null);
+  assert.equal(parseCachedPayload(null), null);
+  assert.equal(parseCachedPayload("{not json"), null);
+  assert.equal(parseCachedPayload(JSON.stringify({ ok: false })), null);
+});
+
+test("generatedAtLabel formats the cache time in Asia/Tokyo", () => {
+  assert.equal(generatedAtLabel(DUMMY), "1/1 8:00時点");
+  // UTC input is converted to JST.
+  assert.equal(
+    generatedAtLabel({ generatedAt: "2030-01-01T23:05:00Z" }),
+    "1/2 8:05時点"
+  );
+  assert.equal(generatedAtLabel({}), null);
+  assert.equal(generatedAtLabel(null), null);
+});
+
+test("resolveDisplayData prefers live, then labelled cache, then empty", () => {
+  const live = resolveDisplayData(DUMMY, null);
+  assert.equal(live.source, "live");
+  assert.equal(live.data, DUMMY);
+  assert.equal(live.label, "");
+
+  // Fetch failure / auth failure / no token: cache with its time.
+  for (const fetched of [null, undefined, { ok: false }]) {
+    const fromCache = resolveDisplayData(fetched, DUMMY);
+    assert.equal(fromCache.source, "cache");
+    assert.equal(fromCache.data, DUMMY);
+    assert.equal(fromCache.label, "1/1 8:00時点");
+  }
+
+  // No cache either: every section null, labelled 未取得.
+  const empty = resolveDisplayData(null, null);
+  assert.equal(empty.source, "empty");
+  assert.equal(empty.data, EMPTY_DATA);
+  assert.equal(empty.label, "未取得");
+  assert.equal(weatherLine(empty.data), "—");
+  assert.deepEqual(
+    eventLines(empty.data.events, new Date("2030-01-01T09:00:00+09:00")),
+    ["—"]
+  );
+});
+
+test("apiUrl appends the encoded token to the aggregate endpoint", () => {
+  assert.ok(API_URL.startsWith("https://script.google.com/macros/s/"));
+  assert.ok(API_URL.endsWith("/exec"));
+  assert.equal(apiUrl("dummy token+1"), `${API_URL}?token=dummy%20token%2B1`);
+});
+
+test("setup script saves the token under the same Keychain key", () => {
+  assert.equal(KEYCHAIN_KEY, "STATUSBOARD_TOKEN");
+  const setup = readFileSync(
+    new URL("../StatusBoardSetup.js", import.meta.url),
+    "utf8"
+  );
+  assert.ok(setup.includes(`const KEYCHAIN_KEY = "${KEYCHAIN_KEY}";`));
+  assert.ok(setup.includes("Keychain.set(KEYCHAIN_KEY, token)"));
+  // The widget reads the token from the Keychain, never from a literal.
+  const widget = readFileSync(new URL("../StatusBoard.js", import.meta.url), "utf8");
+  assert.ok(widget.includes("Keychain.get(KEYCHAIN_KEY)"));
+  assert.ok(!widget.includes("?token=") || widget.includes("?token=${encodeURIComponent(token)}"));
 });

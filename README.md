@@ -3,17 +3,25 @@
 StatusBoard is a home-screen widget for the
 [Scriptable](https://scriptable.app/) app on iPhone. The medium widget
 shows the date and weather (icon, min/max temperature, rain chance)
-at the top left, tapping through to the Yahoo! Weather app, and upcoming events (today and
-tomorrow, nearest first) at the bottom left, tapping through to Google Calendar. At
-the top right, a 2x2 grid shows the asset delta, follower delta,
-reactions, and sleep, each cell tapping through to the matching
-app (/asset, /social, /reader, and the Health app). The bottom
-right is an icon row (✦ Gemini, ● Dot, ✳ Claude duet) where each
-item opens its app (Gemini opens via googlegemini://; it did not
-open anything earlier only because the Gemini app was uninstalled,
-found 2026-12-17, and the app has been reinstalled — device
-verification pending). The data is still dummy
-data; connecting it to real data sources is planned.
+at the top left, tapping through to the Yahoo! Weather app, and
+upcoming events (today and tomorrow, nearest first) at the bottom
+left, tapping through to Google Calendar. At the top right, a 2x2
+grid shows the asset delta (`asset.deltaPercent`), follower delta
+(`social.followersDelta`), reactions (`social.reactions`; while that
+is missing it falls back to `reader.unread`, labelled 未読), and
+sleep (`health.sleepMinutes`, shown in hours), each cell tapping
+through to the matching app (/asset, /social, /reader, and the
+Health app). The bottom right is an icon row (✦ Gemini, ● Dot,
+✳ Claude duet) where each item opens its app (Gemini opens via
+googlegemini://; it did not open anything earlier only because the
+Gemini app was uninstalled, found 2026-12-17, and the app has been
+reinstalled — device verification pending).
+
+The data is real: the widget makes one GET to the statusboard-gas
+aggregate API (its `/exec` URL is the `API_URL` constant in
+`StatusBoard.js`) and renders the sections it returns. A section
+that is `null` (source not wired up yet, or that source failed)
+reads "—" in place; empty-but-valid events read 予定なし.
 
 ## How it works
 
@@ -28,19 +36,42 @@ data; connecting it to real data sources is planned.
 - If the download fails (for example, offline), the loader runs the
   cached copy from the last successful run instead. If there is no
   cache yet, it shows an error widget.
+- `StatusBoardSetup.js` is a one-time setup script that saves the
+  statusboard-gas token into the Scriptable Keychain (see Setup).
+  It is not downloaded by the loader; place it on the iPhone once,
+  like the loader.
+- The widget reads the token from the Keychain (key
+  `STATUSBOARD_TOKEN`) and sends it as `?token=...` to the
+  aggregate API. The token itself is never in this repository.
+- The last successful JSON response is cached with FileManager
+  (`statusboard-last.json` in the Scriptable documents folder).
+  When the token is not set yet or the fetch fails, the widget
+  shows that cached copy with its `generatedAt` time next to the
+  date (for example `THU 18 ・ 12/18 7:05時点`). With no cache
+  either, every item reads "—" and the date line adds 未取得.
 
 ## Setup
 
 1. Install Scriptable on the iPhone.
-2. Put `StatusBoardLoader.js` in the Scriptable folder in iCloud
-   Drive (once).
+2. Put `StatusBoardLoader.js` and `StatusBoardSetup.js` in the
+   Scriptable folder in iCloud Drive (once).
 3. Add a Scriptable widget to the home screen and set its script to
    StatusBoardLoader.
+4. Save the token: open the Scriptable app, run
+   `StatusBoardSetup`, paste the statusboard-gas token you were
+   given separately into the input field, and tap 保存. The token
+   is stored only in the Keychain under `STATUSBOARD_TOKEN`; it is
+   not written to any file and is not shown back. Running
+   `StatusBoardSetup` again overwrites the saved token (do that
+   when the token is rotated).
+5. The widget picks the token up on its next refresh and shows
+   real data. Until then it shows the cache, or "—" / 未取得.
 
 ## Tests
 
-The pure logic of the widget (date formatting, tappable grid cells) is
-tested with Node's built-in test runner. No dependencies are needed:
+The pure logic of the widget (date formatting, tappable grid cells,
+value formatting, cache/fallback choice) is tested with Node's
+built-in test runner. No dependencies are needed:
 
 ```sh
 npm test
@@ -51,7 +82,8 @@ node --test tests/statusboard.test.mjs
 ## Notes
 
 - No secret information (tokens, magic links, device IDs) is kept in
-  this repository.
+  this repository. The aggregate API's `/exec` URL is in
+  `StatusBoard.js`, but access still requires the Keychain token.
 - The widget was previously kept in the
   [shortcuts](https://github.com/freddiefujiwara/shortcuts) repository
   as SuperWidget and moved here in December 2026.

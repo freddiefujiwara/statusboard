@@ -1,7 +1,7 @@
 // Variables used by Scriptable.
 // These must be at the very top of the file. Do not edit.
 // icon-color: deep-gray; icon-glyph: magic;
-// StatusBoard (mock data) — /shortcuts 2026-12-17
+// StatusBoard — real data from the statusboard-gas aggregate API.
 // Layout A (information first):
 //   Medium left top    = date / weather icon / min-max temp / rain
 //     chance, tapping through to the Yahoo! Weather app.
@@ -14,28 +14,37 @@
 //   Medium right bottom = Gemini / Dot / Claude duet icon row; each
 //     symbol+name item opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
-// Data is dummy for now. Pure logic (headerText, weatherLine,
-// eventLines, rightTopCells, appIconLabel, smallLine)
-// is exported for Node tests; drawing only runs inside Scriptable.
+//
+// Data: one GET to the statusboard-gas /exec endpoint below, with
+// the token read from the Scriptable Keychain (key
+// STATUSBOARD_TOKEN, saved once by StatusBoardSetup.js). The token
+// itself is never in this repository. The last successful JSON is
+// cached on-device only; when the token is missing or the fetch
+// fails, the cached copy is shown with its generatedAt time, and
+// with no cache every item reads "—". A null section (source not
+// wired up yet, or that source failed) also reads "—".
+// Pure logic (formatting, fallback choice) is exported for Node
+// tests; Keychain/Request/FileManager/drawing only run inside
+// Scriptable.
 
-// Dummy event start (ISO) at a fixed local time, `dayOffset` days
-// from today, so the mock always has upcoming events to show.
-function mockEventStart(dayOffset, hour, minute) {
-  const d = new Date();
-  d.setDate(d.getDate() + dayOffset);
-  d.setHours(hour, minute, 0, 0);
-  return d.toISOString();
-}
+const API_URL =
+  "https://script.google.com/macros/s/AKfycbyngGfs0vCjwhU-v6EALKaU-HAoQA4CQl5EzwGyXS-fd_sMKpwPj-XtRmyfCHJldHwYfQ/exec";
+const KEYCHAIN_KEY = "STATUSBOARD_TOKEN";
+const CACHE_FILE = "statusboard-last.json";
 
-const MOCK = {
-  weather: { icon: "☀️", min: 3, max: 11, precip: 0 },
-  events: {
-    today: [{ start: mockEventStart(0, 23, 30), title: "レッスン" }],
-    tomorrow: [{ start: mockEventStart(1, 9, 30), title: "講座" }],
-  },
-  asset: { delta: "+0.4%" },
-  social: { followersDelta: "+12", reactions: 3 },
-  health: { sleep: "5.2h" },
+// Shown when there is no live data and no cache: every section is
+// null, so every item renders as "—" (events included).
+const EMPTY_DATA = {
+  weather: null,
+  events: null,
+  health: null,
+  asset: null,
+  tasks: null,
+  reader: null,
+  gmail: null,
+  social: null,
+  ai: null,
+  alarm: null,
 };
 
 // Tap targets for the app row. URL schemes checked on the web
@@ -78,21 +87,68 @@ function headerText(date) {
   return `${dow} ${date.getDate()}`;
 }
 
-// The weather line shown at the top left: icon, min/max, rain chance.
+function isNum(value) {
+  return typeof value === "number" && isFinite(value);
+}
+
+function section(data, name) {
+  const value = data && data[name];
+  return value && typeof value === "object" ? value : null;
+}
+
+// "+0.4%" / "-0.2%" / "0.0%", or "—" when the value is missing.
+function formatSignedPercent(value) {
+  if (!isNum(value)) return "—";
+  const sign = value > 0 ? "+" : "";
+  return `${sign}${value.toFixed(1)}%`;
+}
+
+// "+12" / "-3" / "0", or "—" when the value is missing.
+function formatSignedCount(value) {
+  if (!isNum(value)) return "—";
+  const rounded = Math.round(value);
+  return rounded > 0 ? `+${rounded}` : `${rounded}`;
+}
+
+// Sleep minutes as hours with one decimal ("6.7h"), or "—".
+function formatSleep(sleepMinutes) {
+  if (!isNum(sleepMinutes)) return "—";
+  return `${(sleepMinutes / 60).toFixed(1)}h`;
+}
+
+// The weather line shown at the top left: icon, min/max, rain
+// chance. `weather` is the statusboard-gas shape { summary, icon,
+// tempMax, tempMin, precipChance, asOf }; a null section (or one
+// with nothing usable) reads "—", and individual missing fields
+// read "—" in place rather than dropping the whole line.
 function weatherLine(data) {
-  const w = data.weather;
-  return `${w.icon} ${w.min}°/${w.max}° 降水${w.precip}%`;
+  const w = section(data, "weather");
+  if (!w) return "—";
+  const hasTemp = isNum(w.tempMin) || isNum(w.tempMax);
+  const hasPrecip = isNum(w.precipChance);
+  if (!w.icon && !hasTemp && !hasPrecip) {
+    return typeof w.summary === "string" && w.summary !== "" ? w.summary : "—";
+  }
+  const icon = typeof w.icon === "string" && w.icon !== "" ? w.icon : "—";
+  const min = isNum(w.tempMin) ? `${Math.round(w.tempMin)}°` : "—";
+  const max = isNum(w.tempMax) ? `${Math.round(w.tempMax)}°` : "—";
+  const precip = hasPrecip ? `降水${Math.round(w.precipChance)}%` : "降水—";
+  return `${icon} ${min}/${max} ${precip}`;
 }
 
 // The event lines shown at the bottom left: today's and tomorrow's
 // events starting at or after `now`, nearest first, at most
 // `limit` lines. Tomorrow's events are prefixed with 明日 so the
-// day is clear; today's are just "H:MM title". No upcoming events
+// day is clear; today's are just "H:MM title". A null section
+// (fetch/source failure) reads "—"; an empty-but-valid section
 // reads 予定なし. `events` is { today: [{start, title}], tomorrow:
 // [...] } with ISO start times (the statusboard-gas shape).
 function eventLines(events, now, limit = 2) {
+  if (!events || (!Array.isArray(events.today) && !Array.isArray(events.tomorrow))) {
+    return ["—"];
+  }
   const all = []
-    .concat((events && events.today) || [], (events && events.tomorrow) || [])
+    .concat(events.today || [], events.tomorrow || [])
     .map((ev) => ({ start: new Date(ev && ev.start), title: (ev && ev.title) || "" }))
     .filter((ev) => !isNaN(ev.start) && ev.start >= now)
     .sort((a, b) => a.start - b.start)
@@ -112,28 +168,48 @@ function eventLines(events, now, limit = 2) {
   });
 }
 
+// The reactions cell. social.reactions is the value the mock
+// showed; while that source is not wired up (null/missing), fall
+// back to reader.unread and label it 未読 so the number is not
+// misread as reactions. The cell taps through to /reader either
+// way. With neither value it reads "反応 —".
+function reactionText(data) {
+  const social = section(data, "social");
+  if (social && isNum(social.reactions)) {
+    return `反応 ${Math.round(social.reactions)}`;
+  }
+  const reader = section(data, "reader");
+  if (reader && isNum(reader.unread)) {
+    return `未読 ${Math.round(reader.unread)}`;
+  }
+  return "反応 —";
+}
+
 // The 2x2 grid at the top right of the medium widget.
 // Returns two rows of two cells; each cell is { text, url } and
-// tapping the cell opens url.
+// tapping the cell opens url. Null sections read "—".
 function rightTopCells(data) {
+  const asset = section(data, "asset");
+  const social = section(data, "social");
+  const health = section(data, "health");
   return [
     [
       {
-        text: `資産 ${data.asset.delta}`,
+        text: `資産 ${formatSignedPercent(asset && asset.deltaPercent)}`,
         url: "https://freddiefujiwara.com/asset",
       },
       {
-        text: `フォロワー ${data.social.followersDelta}`,
+        text: `フォロワー ${formatSignedCount(social && social.followersDelta)}`,
         url: "https://freddiefujiwara.com/social",
       },
     ],
     [
       {
-        text: `反応 ${data.social.reactions}`,
+        text: reactionText(data),
         url: "https://freddiefujiwara.com/reader",
       },
       {
-        text: `睡眠 ${data.health.sleep}`,
+        text: `睡眠 ${formatSleep(health && health.sleepMinutes)}`,
         url: HEALTH_URL,
       },
     ],
@@ -142,7 +218,62 @@ function rightTopCells(data) {
 
 // The single numbers line shown in the small widget.
 function smallLine(data) {
-  return `資産 ${data.asset.delta} ・ 反応 ${data.social.reactions}`;
+  const asset = section(data, "asset");
+  return `資産 ${formatSignedPercent(asset && asset.deltaPercent)} ・ ${reactionText(data)}`;
+}
+
+// A payload counts as usable only when the aggregate API said so.
+// Auth failure returns { ok: false } with no sections, and that
+// must never replace the cache or render as data.
+function isValidPayload(payload) {
+  return Boolean(
+    payload && typeof payload === "object" && !Array.isArray(payload) &&
+    payload.ok === true
+  );
+}
+
+// Parse the cached JSON text; anything unusable becomes null.
+function parseCachedPayload(text) {
+  if (typeof text !== "string" || text === "") return null;
+  try {
+    const payload = JSON.parse(text);
+    return isValidPayload(payload) ? payload : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// "12/18 7:05時点" from the payload's generatedAt (Asia/Tokyo),
+// or null when there is no usable timestamp.
+function generatedAtLabel(payload) {
+  const at = payload && new Date(payload.generatedAt);
+  if (!at || isNaN(at)) return null;
+  const t = new Date(at.getTime() + 9 * 60 * 60 * 1000);
+  const time = `${t.getUTCHours()}:${String(t.getUTCMinutes()).padStart(2, "0")}`;
+  return `${t.getUTCMonth() + 1}/${t.getUTCDate()} ${time}時点`;
+}
+
+// Decide what to render: fresh data wins; otherwise the last
+// successful cache, labelled with its generatedAt time; otherwise
+// the all-null EMPTY_DATA labelled 未取得. Returns
+// { data, source: "live"|"cache"|"empty", label } where label is
+// the suffix shown next to the date ("" for live data).
+function resolveDisplayData(fetched, cached) {
+  if (isValidPayload(fetched)) {
+    return { data: fetched, source: "live", label: "" };
+  }
+  if (isValidPayload(cached)) {
+    return {
+      data: cached,
+      source: "cache",
+      label: generatedAtLabel(cached) || "キャッシュ表示",
+    };
+  }
+  return { data: EMPTY_DATA, source: "empty", label: "未取得" };
+}
+
+function apiUrl(token) {
+  return `${API_URL}?token=${encodeURIComponent(token)}`;
 }
 
 function addText(parent, text, size, color, weight) {
@@ -156,7 +287,11 @@ function addText(parent, text, size, color, weight) {
   return t;
 }
 
-function buildMedium(data, now) {
+function headerLine(now, label) {
+  return label ? `${headerText(now)} ・ ${label}` : headerText(now);
+}
+
+function buildMedium(data, now, label) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
   w.setPadding(14, 16, 14, 16);
@@ -172,7 +307,7 @@ function buildMedium(data, now) {
   const weatherStack = left.addStack();
   weatherStack.layoutVertically();
   weatherStack.url = WEATHER_URL;
-  addText(weatherStack, headerText(now), 11, "#aeaeb2", "medium");
+  addText(weatherStack, headerLine(now, label), 11, "#aeaeb2", "medium");
   weatherStack.addSpacer(4);
   addText(weatherStack, weatherLine(data), 17, "#ffffff", "light");
   left.addSpacer(10);
@@ -182,7 +317,7 @@ function buildMedium(data, now) {
   calendarStack.url = CALENDAR_URL;
   addText(calendarStack, "予定", 10, "#8e8e93", "medium");
   calendarStack.addSpacer(3);
-  for (const ev of eventLines(data.events, now)) {
+  for (const ev of eventLines(data && data.events, now)) {
     addText(calendarStack, ev, 12.5, "#ffffff");
     calendarStack.addSpacer(2);
   }
@@ -223,13 +358,13 @@ function buildMedium(data, now) {
   return w;
 }
 
-function buildSmall(data, now) {
+function buildSmall(data, now, label) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
   w.setPadding(14, 16, 14, 16);
   w.refreshAfterDate = new Date(now.getTime() + 15 * 60 * 1000);
   w.url = WEATHER_URL;
-  addText(w, headerText(now), 11, "#aeaeb2", "medium");
+  addText(w, headerLine(now, label), 11, "#aeaeb2", "medium");
   w.addSpacer(4);
   addText(w, weatherLine(data), 17, "#ffffff", "light");
   w.addSpacer(6);
@@ -237,10 +372,67 @@ function buildSmall(data, now) {
   return w;
 }
 
+// --- Scriptable-only shell: Keychain, cache file, fetch. ---
+
+function cachePath(fm) {
+  return fm.joinPath(fm.cacheDirectory(), CACHE_FILE);
+}
+
+async function readCache() {
+  try {
+    const fm = FileManager.local();
+    const path = cachePath(fm);
+    if (!fm.fileExists(path)) return null;
+    return parseCachedPayload(fm.readString(path));
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeCache(payload) {
+  try {
+    const fm = FileManager.local();
+    fm.writeString(cachePath(fm), JSON.stringify(payload));
+  } catch (e) {
+    // Caching is best-effort; the live data is still shown.
+  }
+}
+
+function readToken() {
+  try {
+    if (!Keychain.contains(KEYCHAIN_KEY)) return null;
+    const token = Keychain.get(KEYCHAIN_KEY);
+    return typeof token === "string" && token.trim() !== "" ? token.trim() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Fetch live data when a token is set; fall back to the cache on
+// any failure (no token, network error, ok:false, bad JSON).
+async function loadDisplayData() {
+  const cached = await readCache();
+  const token = readToken();
+  if (!token) return resolveDisplayData(null, cached);
+  try {
+    const req = new Request(apiUrl(token));
+    req.timeoutInterval = 10;
+    const fetched = await req.loadJSON();
+    if (isValidPayload(fetched)) writeCache(fetched);
+    return resolveDisplayData(fetched, cached);
+  } catch (e) {
+    return resolveDisplayData(null, cached);
+  }
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
-    headerText, weatherLine, eventLines, rightTopCells, appIconLabel, smallLine,
+    API_URL, KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
+    APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
+    headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
+    smallLine, reactionText, formatSignedPercent, formatSignedCount,
+    formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
+    resolveDisplayData, apiUrl,
   };
 }
 
@@ -249,10 +441,15 @@ if (typeof config !== "undefined" && typeof Script !== "undefined") {
   (async () => {
     const now = new Date();
     const family = config.widgetFamily;
+    const display = await loadDisplayData();
     if (config.runsInWidget) {
-      Script.setWidget(family === "small" ? buildSmall(MOCK, now) : buildMedium(MOCK, now));
+      Script.setWidget(
+        family === "small"
+          ? buildSmall(display.data, now, display.label)
+          : buildMedium(display.data, now, display.label)
+      );
     } else {
-      await buildMedium(MOCK, now).presentMedium();
+      await buildMedium(display.data, now, display.label).presentMedium();
     }
     Script.complete();
   })();
