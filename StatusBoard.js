@@ -7,45 +7,43 @@
 //     chance, tapping through to the Yahoo! Weather app.
 //   Medium left bottom = tomorrow's events, tapping through to
 //     Google Calendar.
-//   Medium right top = one row per area, each row taps through to
-//     its app:
-//     health row  -> /health
-//     tasks+unread row -> /reader (仮置き: tasks and reader unread share
-//       one row and one tap target for now; split when real data lands)
-//     asset+reactions row -> /asset
-//   Medium right bottom = Gemini / Dot / Claude icon row; each
+//   Medium right top = 2x2 grid, each cell taps through to its app:
+//     asset delta -> /asset    followers delta -> /social
+//     reactions   -> /reader   sleep           -> Health app
+//   Medium right bottom = Gemini / Dot / Claude duet icon row; each
 //     symbol+name item opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
 // Data is dummy for now. Pure logic (headerText, weatherLine,
-// rightRows, appIconLabel, smallLine)
+// rightTopCells, appIconLabel, smallLine)
 // is exported for Node tests; drawing only runs inside Scriptable.
 
 const MOCK = {
   weather: { icon: "☀️", min: 3, max: 11, precip: 0 },
   tomorrow: ["9:30 レッスン", "11:40 講座"],
-  health: { weightDelta: "-0.3kg", sleep: "5.2h" },
-  tasks: { due: 2 },
-  reader: { unread: 12 },
   asset: { delta: "+0.4%" },
-  social: { reactions: 3 },
+  social: { followersDelta: "+12", reactions: 3 },
+  health: { sleep: "5.2h" },
 };
 
-// Tap targets for the icon row at the bottom right. URL schemes checked on the web
+// Tap targets for the app row. URL schemes checked on the web
 // 2026-12-17; none of them is officially documented, so any of them
 // may stop working after an app update:
-// - Gemini: googleapp://robin opens Gemini inside the Google app
-//   (9to5Google, 2024-07-19). The standalone Gemini app's own scheme
-//   is unconfirmed.
+// - Gemini: googlegemini:// is reported to open the standalone
+//   Gemini app (single community report; verify on device).
 // - Dot: Dot lives inside the ChatGPT app; chatgpt:// opens that app
 //   (not Dot directly).
-// - Claude: hatch:// opens the Claude app (unofficial, user-confirmed).
-//   The display name is "Claude" even though the scheme is hatch://.
+// - Claude duet: a separate standalone app from Claude itself.
+//   hatch:// opens Muse, not Claude duet (confirmed on device
+//   2026-12-17), and no dedicated URL scheme for Claude duet was
+//   found in official documentation. https://claude.ai/duet is
+//   used instead: it may open the app via universal link, and
+//   otherwise opens the web version. Verify on device.
 // The symbols are plain text glyphs so they render reliably in
 // Scriptable and the three items stay visually distinct.
 const APP_LINKS = [
-  { name: "Gemini", icon: "✦", url: "googleapp://robin" },
-  { name: "Dot", icon: "●", url: "chatgpt://" },
-  { name: "Claude", icon: "◐", url: "hatch://" },
+  { name: "Gemini", icon: "✦", color: "#a78bfa", url: "googlegemini://" },
+  { name: "Dot", icon: "●", color: "#f5f5f7", url: "chatgpt://" },
+  { name: "Claude duet", icon: "✳", color: "#ff8c42", url: "https://claude.ai/duet" },
 ];
 
 // The label shown for one item in the bottom-right icon row.
@@ -56,6 +54,8 @@ function appIconLabel(app) {
 // Yahoo! Weather app URL scheme (unofficial; verify on device).
 const WEATHER_URL = "yjweather://";
 const CALENDAR_URL = "googlecalendar://";
+// Apple Health app URL scheme (unofficial; verify on device).
+const HEALTH_URL = "x-apple-health://";
 
 function headerText(date) {
   const dow = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][date.getDay()];
@@ -68,29 +68,37 @@ function weatherLine(data) {
   return `${w.icon} ${w.min}°/${w.max}° 降水${w.precip}%`;
 }
 
-// The tappable rows on the right side of the medium widget.
-// Each row is { text, url }; tapping the row opens url.
-function rightRows(data) {
+// The 2x2 grid at the top right of the medium widget.
+// Returns two rows of two cells; each cell is { text, url } and
+// tapping the cell opens url.
+function rightTopCells(data) {
   return [
-    {
-      text: `体重 ${data.health.weightDelta}　睡眠 ${data.health.sleep}`,
-      url: "https://freddiefujiwara.com/health",
-    },
-    {
-      // 仮置き: tasks and reader unread share a row/tap target for now.
-      text: `タスク 期限${data.tasks.due}　未読 ${data.reader.unread}`,
-      url: "https://freddiefujiwara.com/reader",
-    },
-    {
-      text: `資産 ${data.asset.delta}　反応 ${data.social.reactions}`,
-      url: "https://freddiefujiwara.com/asset",
-    },
+    [
+      {
+        text: `資産 ${data.asset.delta}`,
+        url: "https://freddiefujiwara.com/asset",
+      },
+      {
+        text: `フォロワー ${data.social.followersDelta}`,
+        url: "https://freddiefujiwara.com/social",
+      },
+    ],
+    [
+      {
+        text: `反応 ${data.social.reactions}`,
+        url: "https://freddiefujiwara.com/reader",
+      },
+      {
+        text: `睡眠 ${data.health.sleep}`,
+        url: HEALTH_URL,
+      },
+    ],
   ];
 }
 
 // The single numbers line shown in the small widget.
 function smallLine(data) {
-  return `体重 ${data.health.weightDelta} ・ 未読 ${data.reader.unread}`;
+  return `資産 ${data.asset.delta} ・ 反応 ${data.social.reactions}`;
 }
 
 function addText(parent, text, size, color, weight) {
@@ -142,11 +150,16 @@ function buildMedium(data, now) {
 
   const rightTop = right.addStack();
   rightTop.layoutVertically();
-  for (const r of rightRows(data)) {
-    const stack = rightTop.addStack();
-    stack.layoutVertically();
-    stack.url = r.url;
-    addText(stack, r.text, 12.5, "#64d2ff");
+  for (const cells of rightTopCells(data)) {
+    const gridRow = rightTop.addStack();
+    gridRow.layoutHorizontally();
+    cells.forEach((cell, i) => {
+      if (i > 0) gridRow.addSpacer(12);
+      const stack = gridRow.addStack();
+      stack.layoutVertically();
+      stack.url = cell.url;
+      addText(stack, cell.text, 12.5, "#64d2ff");
+    });
     rightTop.addSpacer(8);
   }
 
@@ -156,11 +169,11 @@ function buildMedium(data, now) {
   appRow.layoutHorizontally();
   appRow.centerAlignContent();
   APP_LINKS.forEach((app, i) => {
-    if (i > 0) appRow.addSpacer(14);
+    if (i > 0) appRow.addSpacer(10);
     const stack = appRow.addStack();
     stack.layoutVertically();
     stack.url = app.url;
-    addText(stack, appIconLabel(app), 13, "#aeaeb2", "medium");
+    addText(stack, appIconLabel(app), 12, app.color, "medium");
   });
 
   return w;
@@ -182,8 +195,8 @@ function buildSmall(data, now) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL,
-    headerText, weatherLine, rightRows, appIconLabel, smallLine,
+    MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
+    headerText, weatherLine, rightTopCells, appIconLabel, smallLine,
   };
 }
 
