@@ -9,7 +9,10 @@ Nodeテストをこのリポジトリで管理する。実データ化は未着�
 ## 目的
 
 ホーム画面上部のGoogleカレンダーウィジェット（Medium）を、自分のGAS群から
-集めた「今見るべき情報」一枚に置き換える。
+集めた「今見るべき情報」一枚に置き換える。よく開く自作Webアプリ
+（/reader、/calendar、/asset、/ai、/gmail、/social、/health）の情報が
+出て、ワンタップで開ける状態を目指す（2026-12-17本人明示）。
+よく開くアプリ（Gemini、Dot、Muse）への「開く」導線も候補に含める。
 
 - 左: 日付、次の予定、天気
 - 右: 明日の予定、数字（体重の増減、睡眠、タスク、中国語の進捗など）
@@ -35,6 +38,9 @@ Nodeテストをこのリポジトリで管理する。実データ化は未着�
         |-- asset-gas（純資産・前日比）
         |-- tasks-gas（期限タスク）
         |-- reader-gas（未読数）
+        |-- gmail-gas（未読数）
+        |-- social-gas（反応・コメント）
+        |-- ai-gas（未読返信・処理中）
         |-- xuexi-gas（今日の進捗）
         `-- alarm-gas（次の発話）
 ```
@@ -103,6 +109,9 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
   },
   "tasks":  { "dueToday": 3, "overdue": 1, "asOf": "2026-12-17T19:00:00+09:00" },
   "reader": { "unread": 42, "asOf": "2026-12-17T19:00:00+09:00" },
+  "gmail":  { "unread": 5, "asOf": "2026-12-17T19:00:00+09:00" },
+  "social": { "newComments": 2, "followersDelta": 3, "asOf": "2026-12-17T18:00:00+09:00" },
+  "ai":     { "unreadReplies": 1, "pending": 0, "asOf": "2026-12-17T19:00:00+09:00" },
   "xuexi":  { "done": 3, "goal": 5, "asOf": "2026-12-17T19:00:00+09:00" },
   "alarm":  { "nextAt": "2026-12-17T20:05:00+09:00", "label": "リマインド" }
 }
@@ -111,7 +120,8 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 契約の約束:
 
 - セクションは `weather` / `events` / `health` / `asset` / `tasks` /
-  `reader` / `xuexi` / `alarm` の8つ。取得失敗・未実装のセクションは
+  `reader` / `gmail` / `social` / `ai` / `xuexi` / `alarm` の11つ。
+  ただしMediumに全部は載らない。表示は時間帯と優先順位で選ぶ（後述）。取得失敗・未実装のセクションは
   キーごとではなく `null` で返す（ウィジェット側の分岐を単純にする）。
 - 各数値には測定・確認時点（`asOf` 等）を付ける。体重は測定時刻、
   資産は集計時刻、睡眠は起床日、というように値の性質に合わせる。
@@ -166,10 +176,38 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 
 ### タップ先
 
-- 予定系（左列・明日の予定）: Googleカレンダーアプリ
-- 数字系: 対応するWebアプリ（/health、/asset、/reader、/xuexi等）。
-  現在のモックは数字全体で /health。実データ化の際に欄ごとに分ける。
+セクションごとに、対応する自作Webアプリ（freddiefujiwara.com配下）を開く。
+
+| セクション | タップ先 |
+|---|---|
+| events | Googleカレンダーアプリ（または /calendar） |
+| health | /health |
+| asset | /asset |
+| reader | /reader |
+| gmail | /gmail |
+| social | /social |
+| ai | /ai |
+| xuexi | /xuexi |
+| tasks | /tasks |
+| weather / alarm | 対応画面なし。当面は全体タップ扱い |
+
 - 全体タップ（欄外）: Googleカレンダーアプリ
+- 現在のモックは数字全体で /health。実データ化の際に欄ごとに分ける。
+- タップ先URLに認証が要る場合の扱いは未決定（後述）。マジックリンクを
+  ウィジェットのコードやこの設計書に書くことはしない（公開リポジトリのため）。
+  通常のログイン状態で開く前提にするか、別の受け渡しを用意するか決める。
+
+### アプリへの導線（Gemini / Dot / Muse）
+
+情報表示ではなく「開く」だけの導線として扱う。Mediumのタップ領域は
+限られるため、置き方は設計案として以下を提示し、決定は未決定事項とする。
+
+- 案A: 右列の数字行の一部をアイコン行にして、3つの小さなタップ領域を置く
+- 案B: Smallウィジェットを別に置き、そちらをアプリ導線専用にする
+- 案C: Mediumの下端に細い導線行を足し、予定・数字の表示量を少し減らす
+
+各アプリのURLスキームは未確認。推測で書かず、実機で確認してから実装する。
+開けない場合はこの導線自体を見送る。
 
 ### 更新とオフライン
 
@@ -207,11 +245,14 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 | タスク | tasks-gas | `action=list`（全リストの未完了タスク、期限付き） | `API_TOKEN`（GAS間用） | なし。そのまま使える。件数集計はstatusboard-gas側で行う |
 | 未読 | reader-gas | `list`（フィード別未読数を含む）等 | オーナーセッションのみ | 機械読み取り用トークンが無い。未読数だけのアクション＋専用トークンの追加が必要。なお既読状態は端末側管理で、サーバーの未読数は記事数ベース |
 | 中国語 | xuexi-gas | 全タブ（cards/drills/words）のJSON | なし（doGetに認証なし） | 今日の進捗（done/goal）は直接返らない。全データ取得は重いので要約アクション追加を推奨。認証なしの現状も合わせて見直し候補 |
+| メール | gmail-gas | スレッド検索（セッション必須）／未読受信トレイRSS | Google IDトークン→セッション／`RSS_TOKEN` | 未読数を返す機械読み取りAPIが無い。RSS解析で代用可能だが、未読数だけの要約アクション＋専用トークン追加を推奨 |
+| SNS反応 | social-gas | フォロワー数（`sns_counts`、公開）／コメントRSS（Instagram・Threads）／詳細（`sns_detail`） | なし（公開分）／`COMMENTS_RSS_TOKEN`／Google IDトークン・共有リンク | 新着コメント数・反応の増減をまとめる要約アクション追加を推奨。公開のフォロワー数はそのまま使える |
+| AI | ai-gas | 会話一覧（`action=list`、状態・既読含む）／結果取得／返信RSS | `API_TOKEN`（依頼・削除もできる強い権限）／`RSS_TOKEN` | 未読返信数・処理中件数は一覧から算出可能。ただし`API_TOKEN`は強すぎるため、読み取り専用トークン＋要約アクション追加を推奨 |
 | アラーム | alarm-gas | 繰り返しルール一覧（`list_rules`）／単発アラーム一覧 | `SYNC_TOKEN`（繰り返しのみ）／Google IDトークン（単発） | 「次の発話」を直接返すAPIが無い。繰り返しルールからの算出は可能だが単発が漏れる。次回発話アクション追加を推奨 |
 
 要点:
 
-- そのまま使えるのは tasks-gas のみ。
+- そのまま使えるのは tasks-gas のみ（social-gasの公開フォロワー数は部分的に可）。
 - calendar-gas と weather-gas はRSSで代用できるが、XML解析を集約側に
   持ち込むより、各GASに小さいJSONアクションを足す方が素直。
   特にcalendar-gasは「タイトルを返さない」ことが設計意図なので、
@@ -229,9 +270,12 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 3. v1: statusboard-gas新規作成＋予定・天気・健康。
    calendar-gas／weather-gas／health-gasへの要約アクション追加を含む。
    トークンのKeychain保存まで通す。
-4. v2: 資産・タスク・未読・中国語・アラームを追加。
+4. v2: 資産・タスク・reader未読・gmail未読・social反応・ai未読返信を追加。
+   よく開くWebアプリへのタップ遷移を欄ごとに分ける。
    tasks-gasは既存API、他は各GASへの要約アクション追加を含む。
-5. 表示モード・時間帯切替の調整（実機で見ながら）。
+5. v3: 中国語・アラームと、Gemini／Dot／Museへの導線（置き方と
+   URLスキームの実機確認が前提）。
+6. 表示モード・時間帯切替の調整（実機で見ながら）。
 
 各段階で、PRのCI緑だけでなく、statusboard-gasの実応答と実機表示まで
 確認してから完了とする。
@@ -246,3 +290,9 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 - Largeサイズを作るかどうか（提案は作らない）。
 - 他のトークン類（iMessage to Gmail、Home control、Health Import、Presence）を
   Keychain化するか。ウィジェットで運用を確かめてから段階的に判断する。
+- タップ先Webアプリの認証の扱い。通常ログインで開く前提か、
+  マジックリンク等の受け渡しを別途用意するか。マジックリンク自体は
+  コード・設計書に書かない。
+- Gemini／Dot／Muse導線の置き方（案Aアイコン行／案B Small分離／
+  案C下端の導線行）。各アプリのURLスキームは未確認で、実機確認が前提。
+- eventsのタップ先をGoogleカレンダーアプリにするか /calendar にするか。
