@@ -7,15 +7,17 @@
 //     chance, tapping through to the Yahoo! Weather app.
 //   Medium left bottom = tomorrow's events, tapping through to
 //     Google Calendar.
-//   Medium right = one row per area, each row taps through to its app:
+//   Medium right top = one row per area, each row taps through to
+//     its app:
 //     health row  -> /health
 //     tasks+unread row -> /reader (仮置き: tasks and reader unread share
 //       one row and one tap target for now; split when real data lands)
 //     asset+reactions row -> /asset
-//     Gemini / Dot / Muse row -> each name opens its app (see APP_LINKS)
+//   Medium right bottom = Gemini / Dot / Claude icon row; each
+//     symbol+name item opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
 // Data is dummy for now. Pure logic (headerText, weatherLine,
-// rightRows, smallLine)
+// rightRows, appIconLabel, smallLine)
 // is exported for Node tests; drawing only runs inside Scriptable.
 
 const MOCK = {
@@ -28,7 +30,7 @@ const MOCK = {
   social: { reactions: 3 },
 };
 
-// Tap targets for the app row. URL schemes checked on the web
+// Tap targets for the icon row at the bottom right. URL schemes checked on the web
 // 2026-12-17; none of them is officially documented, so any of them
 // may stop working after an app update:
 // - Gemini: googleapp://robin opens Gemini inside the Google app
@@ -36,12 +38,20 @@ const MOCK = {
 //   is unconfirmed.
 // - Dot: Dot lives inside the ChatGPT app; chatgpt:// opens that app
 //   (not Dot directly).
-// - Muse: hatch:// opens the Muse app (unofficial, user-confirmed).
+// - Claude: hatch:// opens the Claude app (unofficial, user-confirmed).
+//   The display name is "Claude" even though the scheme is hatch://.
+// The symbols are plain text glyphs so they render reliably in
+// Scriptable and the three items stay visually distinct.
 const APP_LINKS = [
-  { name: "Gemini", url: "googleapp://robin" },
-  { name: "Dot", url: "chatgpt://" },
-  { name: "Muse", url: "hatch://" },
+  { name: "Gemini", icon: "✦", url: "googleapp://robin" },
+  { name: "Dot", icon: "●", url: "chatgpt://" },
+  { name: "Claude", icon: "◐", url: "hatch://" },
 ];
+
+// The label shown for one item in the bottom-right icon row.
+function appIconLabel(app) {
+  return `${app.icon} ${app.name}`;
+}
 
 // Yahoo! Weather app URL scheme (unofficial; verify on device).
 const WEATHER_URL = "yjweather://";
@@ -129,22 +139,29 @@ function buildMedium(data, now) {
 
   const right = row.addStack();
   right.layoutVertically();
+
+  const rightTop = right.addStack();
+  rightTop.layoutVertically();
   for (const r of rightRows(data)) {
-    const stack = right.addStack();
+    const stack = rightTop.addStack();
     stack.layoutVertically();
     stack.url = r.url;
     addText(stack, r.text, 12.5, "#64d2ff");
-    right.addSpacer(8);
+    rightTop.addSpacer(8);
   }
+
+  right.addSpacer(4);
+
   const appRow = right.addStack();
   appRow.layoutHorizontally();
-  for (const app of APP_LINKS) {
+  appRow.centerAlignContent();
+  APP_LINKS.forEach((app, i) => {
+    if (i > 0) appRow.addSpacer(14);
     const stack = appRow.addStack();
     stack.layoutVertically();
     stack.url = app.url;
-    addText(stack, app.name, 12.5, "#aeaeb2");
-    appRow.addSpacer(12);
-  }
+    addText(stack, appIconLabel(app), 13, "#aeaeb2", "medium");
+  });
 
   return w;
 }
@@ -166,7 +183,7 @@ function buildSmall(data, now) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL,
-    headerText, weatherLine, rightRows, smallLine,
+    headerText, weatherLine, rightRows, appIconLabel, smallLine,
   };
 }
 

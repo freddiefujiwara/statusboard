@@ -5,9 +5,10 @@ StatusBoard is a home-screen widget for the
 shows the date and weather (icon, min/max temperature, rain chance)
 at the top left, tapping through to the Yahoo! Weather app, and tomorrow's
 events at the bottom left, tapping through to Google Calendar. On
-the right, each row shows a few numbers and
-taps through to the matching web app: health, tasks/reader, and
-assets, plus a Gemini / Dot / Muse app row. The data is still dummy
+the right, the top rows each show a few numbers and
+tap through to the matching web app: health, tasks/reader, and
+assets. The bottom right is an icon row (✦ Gemini, ● Dot,
+◐ Claude) where each item opens its app. The data is still dummy
 data; connecting it to real data sources is planned.
 
 ## How it works
