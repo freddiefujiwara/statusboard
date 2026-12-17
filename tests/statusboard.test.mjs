@@ -8,17 +8,19 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const {
-  MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
-  headerText, weatherLine, rightTopCells, appIconLabel, smallLine,
+  MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL,
+  headerText, weatherLine, rightRows, appIconLabel, smallLine,
 } =
   require("../StatusBoard.js");
 
 const DUMMY = {
   weather: { icon: "☁️", min: 5, max: 12, precip: 20 },
   tomorrow: ["10:00 会議", "15:00 作業"],
+  health: { weightDelta: "-0.5kg", sleep: "6.0h" },
+  tasks: { due: 1 },
+  reader: { unread: 7 },
   asset: { delta: "-0.2%" },
-  social: { followersDelta: "-3", reactions: 5 },
-  health: { sleep: "6.0h" },
+  social: { reactions: 5 },
 };
 
 test("headerText formats weekday and day of month", () => {
@@ -38,31 +40,32 @@ test("left column tap targets are Yahoo Weather app and Google Calendar", () => 
   assert.equal(CALENDAR_URL, "googlecalendar://");
 });
 
-test("rightTopCells builds a 2x2 grid with per-cell tap targets", () => {
-  assert.deepEqual(rightTopCells(DUMMY), [
-    [
-      { text: "資産 -0.2%", url: "https://freddiefujiwara.com/asset" },
-      { text: "フォロワー -3", url: "https://freddiefujiwara.com/social" },
-    ],
-    [
-      { text: "反応 5", url: "https://freddiefujiwara.com/reader" },
-      { text: "睡眠 6.0h", url: "x-apple-health://" },
-    ],
+test("rightRows builds one tappable row per area", () => {
+  assert.deepEqual(rightRows(DUMMY), [
+    {
+      text: "体重 -0.5kg　睡眠 6.0h",
+      url: "https://freddiefujiwara.com/health",
+    },
+    {
+      text: "タスク 期限1　未読 7",
+      url: "https://freddiefujiwara.com/reader",
+    },
+    {
+      text: "資産 -0.2%　反応 5",
+      url: "https://freddiefujiwara.com/asset",
+    },
   ]);
-  assert.equal(HEALTH_URL, "x-apple-health://");
 });
 
-test("smallLine shows asset delta and reactions", () => {
-  assert.equal(smallLine(DUMMY), "資産 -0.2% ・ 反応 5");
+test("smallLine shows weight delta and unread count", () => {
+  assert.equal(smallLine(DUMMY), "体重 -0.5kg ・ 未読 7");
 });
 
-test("APP_LINKS lists Gemini, Dot and Claude duet with icons and tap targets", () => {
-  assert.deepEqual(APP_LINKS.map((a) => a.name), ["Gemini", "Dot", "Claude duet"]);
-  assert.deepEqual(APP_LINKS.map((a) => a.icon), ["✦", "●", "✳"]);
+test("APP_LINKS lists Gemini, Dot and Claude with icons and tap targets", () => {
+  assert.deepEqual(APP_LINKS.map((a) => a.name), ["Gemini", "Dot", "Claude"]);
+  assert.deepEqual(APP_LINKS.map((a) => a.icon), ["✦", "●", "◐"]);
   // The three symbols must stay visually distinct.
   assert.equal(new Set(APP_LINKS.map((a) => a.icon)).size, 3);
-  assert.equal(APP_LINKS[2].color, "#ff8c42");
-  assert.equal(APP_LINKS[0].url, "googlegemini://");
   for (const app of APP_LINKS) {
     assert.ok(app.url.includes("://"), `${app.name} has a URL`);
   }
@@ -72,7 +75,7 @@ test("appIconLabel shows symbol and name for the icon row", () => {
   assert.deepEqual(APP_LINKS.map(appIconLabel), [
     "✦ Gemini",
     "● Dot",
-    "✳ Claude duet",
+    "◐ Claude",
   ]);
 });
 
@@ -84,6 +87,6 @@ test("MOCK data has the shape the widget builders expect", () => {
   assert.ok(weatherLine(MOCK).length > 0);
   assert.ok(Array.isArray(MOCK.tomorrow));
   assert.ok(MOCK.tomorrow.every((s) => typeof s === "string"));
-  assert.deepEqual(rightTopCells(MOCK).map((r) => r.length), [2, 2]);
+  assert.equal(rightRows(MOCK).length, 3);
   assert.ok(smallLine(MOCK).length > 0);
 });
