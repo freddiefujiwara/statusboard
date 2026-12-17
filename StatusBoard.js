@@ -19,7 +19,7 @@
 // the token read from the Scriptable Keychain (key
 // STATUSBOARD_TOKEN, saved once by StatusBoardSetup.js). The token
 // itself is never in this repository. The last successful JSON is
-// cached with FileManager; when the token is missing or the fetch
+// cached on-device only; when the token is missing or the fetch
 // fails, the cached copy is shown with its generatedAt time, and
 // with no cache every item reads "—". A null section (source not
 // wired up yet, or that source failed) also reads "—".
@@ -375,17 +375,14 @@ function buildSmall(data, now, label) {
 // --- Scriptable-only shell: Keychain, cache file, fetch. ---
 
 function cachePath(fm) {
-  return fm.joinPath(fm.documentsDirectory(), CACHE_FILE);
+  return fm.joinPath(fm.cacheDirectory(), CACHE_FILE);
 }
 
 async function readCache() {
   try {
-    const fm = FileManager.iCloud();
+    const fm = FileManager.local();
     const path = cachePath(fm);
     if (!fm.fileExists(path)) return null;
-    if (!fm.isFileDownloaded(path)) {
-      await fm.downloadFileFromiCloud(path);
-    }
     return parseCachedPayload(fm.readString(path));
   } catch (e) {
     return null;
@@ -394,7 +391,7 @@ async function readCache() {
 
 function writeCache(payload) {
   try {
-    const fm = FileManager.iCloud();
+    const fm = FileManager.local();
     fm.writeString(cachePath(fm), JSON.stringify(payload));
   } catch (e) {
     // Caching is best-effort; the live data is still shown.
