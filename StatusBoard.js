@@ -11,8 +11,8 @@
 //   Medium right top = 2x2 grid, each cell taps through to its app:
 //     asset delta -> /asset    followers delta -> /social
 //     reactions   -> /reader   sleep           -> Health app
-//   Medium right bottom = Gemini / Dot / Claude duet icon row; each
-//     symbol+name item opens its app (see APP_LINKS).
+//   Medium right bottom = Gemini / Dot / Claude duet icons only
+//     (no names); each icon opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
 //
 // Data: one GET to the statusboard-gas /exec endpoint below, with
@@ -71,10 +71,29 @@ const APP_LINKS = [
   { name: "Claude duet", icon: "✳", color: "#ff8c42", url: "https://claude.ai/duet" },
 ];
 
-// The label shown for one item in the bottom-right icon row.
+// The label shown for one item in the bottom-right icon row:
+// the icon only, no name (owner's choice 2026-12-18, so the
+// icons themselves can be as large as the row allows).
 function appIconLabel(app) {
-  return `${app.icon} ${app.name}`;
+  return app.icon;
 }
+
+// Font sizes. Everything except the individual event lines is
+// as large as the medium widget allows without clipping
+// (owner's request 2026-12-18); event lines stay at 12.5 so
+// long titles still fit.
+const FONT = {
+  date: 16,
+  weather: 26,
+  eventsHeading: 14,
+  eventLine: 12.5,
+  cellLabel: 13,
+  cellValue: 22,
+  appIcon: 40,
+  smallDate: 14,
+  smallWeather: 26,
+  smallLine: 16,
+};
 
 // Yahoo! Weather app URL scheme (unofficial; verify on device).
 const WEATHER_URL = "yjweather://";
@@ -294,7 +313,7 @@ function headerLine(now, label) {
 function buildMedium(data, now, label) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
-  w.setPadding(14, 16, 14, 16);
+  w.setPadding(10, 14, 10, 14);
   w.refreshAfterDate = new Date(now.getTime() + 15 * 60 * 1000);
 
   w.url = CALENDAR_URL;
@@ -307,22 +326,22 @@ function buildMedium(data, now, label) {
   const weatherStack = left.addStack();
   weatherStack.layoutVertically();
   weatherStack.url = WEATHER_URL;
-  addText(weatherStack, headerLine(now, label), 11, "#aeaeb2", "medium");
+  addText(weatherStack, headerLine(now, label), FONT.date, "#aeaeb2", "medium");
   weatherStack.addSpacer(4);
-  addText(weatherStack, weatherLine(data), 17, "#ffffff", "light");
-  left.addSpacer(10);
+  addText(weatherStack, weatherLine(data), FONT.weather, "#ffffff", "light");
+  left.addSpacer(8);
 
   const calendarStack = left.addStack();
   calendarStack.layoutVertically();
   calendarStack.url = CALENDAR_URL;
-  addText(calendarStack, "予定", 10, "#8e8e93", "medium");
+  addText(calendarStack, "予定", FONT.eventsHeading, "#8e8e93", "medium");
   calendarStack.addSpacer(3);
   for (const ev of eventLines(data && data.events, now)) {
-    addText(calendarStack, ev, 12.5, "#ffffff");
+    addText(calendarStack, ev, FONT.eventLine, "#ffffff");
     calendarStack.addSpacer(2);
   }
 
-  row.addSpacer(16);
+  row.addSpacer(12);
 
   const right = row.addStack();
   right.layoutVertically();
@@ -333,26 +352,30 @@ function buildMedium(data, now, label) {
     const gridRow = rightTop.addStack();
     gridRow.layoutHorizontally();
     cells.forEach((cell, i) => {
-      if (i > 0) gridRow.addSpacer(12);
+      if (i > 0) gridRow.addSpacer(8);
       const stack = gridRow.addStack();
       stack.layoutVertically();
       stack.url = cell.url;
-      addText(stack, cell.text, 12.5, "#64d2ff");
+      // Label over value, so the value can be much larger
+      // than a single "label value" line would allow.
+      const split = cell.text.indexOf(" ");
+      addText(stack, cell.text.slice(0, split), FONT.cellLabel, "#64d2ff");
+      addText(stack, cell.text.slice(split + 1), FONT.cellValue, "#64d2ff", "medium");
     });
-    rightTop.addSpacer(8);
+    rightTop.addSpacer(10);
   }
 
-  right.addSpacer(4);
+  right.addSpacer(2);
 
   const appRow = right.addStack();
   appRow.layoutHorizontally();
   appRow.centerAlignContent();
   APP_LINKS.forEach((app, i) => {
-    if (i > 0) appRow.addSpacer(10);
+    if (i > 0) appRow.addSpacer(22);
     const stack = appRow.addStack();
     stack.layoutVertically();
     stack.url = app.url;
-    addText(stack, appIconLabel(app), 12, app.color, "medium");
+    addText(stack, appIconLabel(app), FONT.appIcon, app.color, "medium");
   });
 
   return w;
@@ -364,11 +387,11 @@ function buildSmall(data, now, label) {
   w.setPadding(14, 16, 14, 16);
   w.refreshAfterDate = new Date(now.getTime() + 15 * 60 * 1000);
   w.url = WEATHER_URL;
-  addText(w, headerLine(now, label), 11, "#aeaeb2", "medium");
+  addText(w, headerLine(now, label), FONT.smallDate, "#aeaeb2", "medium");
   w.addSpacer(4);
-  addText(w, weatherLine(data), 17, "#ffffff", "light");
+  addText(w, weatherLine(data), FONT.smallWeather, "#ffffff", "light");
   w.addSpacer(6);
-  addText(w, smallLine(data), 12.5, "#64d2ff");
+  addText(w, smallLine(data), FONT.smallLine, "#64d2ff", "medium");
   return w;
 }
 
@@ -428,7 +451,7 @@ async function loadDisplayData() {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     API_URL, KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
-    APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
+    APP_LINKS, FONT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
     smallLine, reactionText, formatSignedPercent, formatSignedCount,
     formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,

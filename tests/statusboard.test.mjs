@@ -152,12 +152,8 @@ test("APP_LINKS lists Gemini, Dot and Claude duet with icons and tap targets", (
   }
 });
 
-test("appIconLabel shows symbol and name for the icon row", () => {
-  assert.deepEqual(APP_LINKS.map(appIconLabel), [
-    "✦ Gemini",
-    "● Dot",
-    "✳ Claude duet",
-  ]);
+test("appIconLabel shows the icon only, no name", () => {
+  assert.deepEqual(APP_LINKS.map(appIconLabel), ["✦", "●", "✳"]);
 });
 
 test("eventLines shows upcoming today+tomorrow events, nearest first", () => {
