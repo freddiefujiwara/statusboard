@@ -2,42 +2,72 @@
 // These must be at the very top of the file. Do not edit.
 // icon-color: deep-gray; icon-glyph: magic;
 // StatusBoard (mock data) — /shortcuts 2026-12-17
-// Medium: left = date/next event/weather, right = tomorrow + numbers.
-// Small: compact single column. Data is dummy for now.
-// Pure logic (headerText, numberLines, smallNumbersLine) is exported
-// for Node tests; drawing only runs inside Scriptable.
+// Layout A (information first):
+//   Medium left  = date / next event / weather / tomorrow's events.
+//   Medium right = one row per area, each row taps through to its app:
+//     health row  -> /health
+//     tasks+unread row -> /reader (仮置き: tasks and reader unread share
+//       one row and one tap target for now; split when real data lands)
+//     asset+reactions row -> /asset
+//     Gemini / Dot / Muse row -> each name opens its app (see APP_LINKS)
+//   Small = date / next event / weather / one numbers line.
+// Data is dummy for now. Pure logic (headerText, rightRows, smallLine)
+// is exported for Node tests; drawing only runs inside Scriptable.
 
 const MOCK = {
-  nextEvent: "明日8:00 排水管清掃",
-  weather: "☁ 雨→晴れ 💧60%",
-  tomorrow: ["18:10 徒歩 | 会社 → 二子玉川", "19:00 食事会（恵比寿）"],
-  numbers: [
-    ["体重", "-0.3kg"],
-    ["睡眠", "6:42"],
-    ["タスク", "3件"],
-    ["中国語", "3/5"],
-  ],
+  nextEvent: "明日8:00 予定",
+  weather: "晴れ 3°/11° 降水0%",
+  tomorrow: ["9:30 レッスン", "11:40 講座"],
+  health: { weightDelta: "-0.3kg", sleep: "5.2h" },
+  tasks: { due: 2 },
+  reader: { unread: 12 },
+  asset: { delta: "+0.4%" },
+  social: { reactions: 3 },
 };
+
+// Tap targets for the app row. URL schemes checked on the web
+// 2026-12-17; none of them is officially documented, so any of them
+// may stop working after an app update:
+// - Gemini: googleapp://robin opens Gemini inside the Google app
+//   (9to5Google, 2024-07-19). The standalone Gemini app's own scheme
+//   is unconfirmed.
+// - Dot: Dot lives inside the ChatGPT app; chatgpt:// opens that app
+//   (not Dot directly).
+// - Muse: hatch:// opens the Muse app (unofficial, user-confirmed).
+const APP_LINKS = [
+  { name: "Gemini", url: "googleapp://robin" },
+  { name: "Dot", url: "chatgpt://" },
+  { name: "Muse", url: "hatch://" },
+];
 
 function headerText(date) {
   const dow = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][date.getDay()];
   return `${dow} ${date.getDate()}`;
 }
 
-// Split [label, value] pairs into two display lines (first half, rest).
-function numberLines(numbers) {
-  const half = Math.ceil(numbers.length / 2);
-  const format = (pairs) => pairs.map(([k, v]) => `${k} ${v}`).join(" ・ ");
-  return [format(numbers.slice(0, half)), format(numbers.slice(half))];
+// The tappable rows on the right side of the medium widget.
+// Each row is { text, url }; tapping the row opens url.
+function rightRows(data) {
+  return [
+    {
+      text: `体重 ${data.health.weightDelta}　睡眠 ${data.health.sleep}`,
+      url: "https://freddiefujiwara.com/health",
+    },
+    {
+      // 仮置き: tasks and reader unread share a row/tap target for now.
+      text: `タスク 期限${data.tasks.due}　未読 ${data.reader.unread}`,
+      url: "https://freddiefujiwara.com/reader",
+    },
+    {
+      text: `資産 ${data.asset.delta}　反応 ${data.social.reactions}`,
+      url: "https://freddiefujiwara.com/asset",
+    },
+  ];
 }
 
-// The single numbers line shown in the small widget: first and last pair.
-function smallNumbersLine(numbers) {
-  if (numbers.length === 0) return "";
-  const [firstK, firstV] = numbers[0];
-  const [lastK, lastV] = numbers[numbers.length - 1];
-  if (numbers.length === 1) return `${firstK} ${firstV}`;
-  return `${firstK} ${firstV} ・ ${lastK} ${lastV}`;
+// The single numbers line shown in the small widget.
+function smallLine(data) {
+  return `体重 ${data.health.weightDelta} ・ 未読 ${data.reader.unread}`;
 }
 
 function addText(parent, text, size, color, weight) {
@@ -70,28 +100,34 @@ function buildMedium(data, now) {
   title.lineLimit = 2;
   left.addSpacer(6);
   addText(left, data.weather, 12.5, "#e5e5ea");
+  left.addSpacer(10);
+  addText(left, "TOMORROW", 10, "#8e8e93", "medium");
+  left.addSpacer(3);
+  for (const ev of data.tomorrow) {
+    addText(left, ev, 12.5, "#ffffff");
+    left.addSpacer(2);
+  }
 
   row.addSpacer(16);
 
   const right = row.addStack();
   right.layoutVertically();
-  const tomorrowStack = right.addStack();
-  tomorrowStack.layoutVertically();
-  tomorrowStack.url = "googlecalendar://";
-  addText(tomorrowStack, "TOMORROW", 10, "#8e8e93", "medium");
-  tomorrowStack.addSpacer(3);
-  for (const ev of data.tomorrow) {
-    addText(tomorrowStack, ev, 12.5, "#ffffff");
-    tomorrowStack.addSpacer(2);
+  for (const r of rightRows(data)) {
+    const stack = right.addStack();
+    stack.layoutVertically();
+    stack.url = r.url;
+    addText(stack, r.text, 12.5, "#64d2ff");
+    right.addSpacer(8);
   }
-  right.addSpacer(6);
-  const numsStack = right.addStack();
-  numsStack.layoutVertically();
-  numsStack.url = "https://freddiefujiwara.com/health";
-  const [line1, line2] = numberLines(data.numbers);
-  addText(numsStack, line1, 12.5, "#64d2ff");
-  numsStack.addSpacer(2);
-  addText(numsStack, line2, 12.5, "#64d2ff");
+  const appRow = right.addStack();
+  appRow.layoutHorizontally();
+  for (const app of APP_LINKS) {
+    const stack = appRow.addStack();
+    stack.layoutVertically();
+    stack.url = app.url;
+    addText(stack, app.name, 12.5, "#aeaeb2");
+    appRow.addSpacer(12);
+  }
 
   return w;
 }
@@ -109,12 +145,12 @@ function buildSmall(data, now) {
   w.addSpacer(6);
   addText(w, data.weather, 12.5, "#e5e5ea");
   w.addSpacer(2);
-  addText(w, smallNumbersLine(data.numbers), 12.5, "#64d2ff");
+  addText(w, smallLine(data), 12.5, "#64d2ff");
   return w;
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { MOCK, headerText, numberLines, smallNumbersLine };
+  module.exports = { MOCK, APP_LINKS, headerText, rightRows, smallLine };
 }
 
 // Drawing runs only inside Scriptable (config/Script globals exist there).

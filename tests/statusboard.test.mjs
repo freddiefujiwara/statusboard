@@ -7,8 +7,19 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { MOCK, headerText, numberLines, smallNumbersLine } =
+const { MOCK, APP_LINKS, headerText, rightRows, smallLine } =
   require("../StatusBoard.js");
+
+const DUMMY = {
+  nextEvent: "明日9:00 予定",
+  weather: "曇り 5°/12° 降水20%",
+  tomorrow: ["10:00 会議", "15:00 作業"],
+  health: { weightDelta: "-0.5kg", sleep: "6.0h" },
+  tasks: { due: 1 },
+  reader: { unread: 7 },
+  asset: { delta: "-0.2%" },
+  social: { reactions: 5 },
+};
 
 test("headerText formats weekday and day of month", () => {
   // 2026-12-17 is a Thursday.
@@ -18,22 +29,32 @@ test("headerText formats weekday and day of month", () => {
   assert.equal(headerText(new Date(2027, 0, 1)), "FRI 1");
 });
 
-test("numberLines splits pairs into two display lines", () => {
-  const pairs = [["A", "1"], ["B", "2"], ["C", "3"], ["D", "4"]];
-  assert.deepEqual(numberLines(pairs), ["A 1 ・ B 2", "C 3 ・ D 4"]);
+test("rightRows builds one tappable row per area", () => {
+  assert.deepEqual(rightRows(DUMMY), [
+    {
+      text: "体重 -0.5kg　睡眠 6.0h",
+      url: "https://freddiefujiwara.com/health",
+    },
+    {
+      text: "タスク 期限1　未読 7",
+      url: "https://freddiefujiwara.com/reader",
+    },
+    {
+      text: "資産 -0.2%　反応 5",
+      url: "https://freddiefujiwara.com/asset",
+    },
+  ]);
 });
 
-test("numberLines handles odd and empty input", () => {
-  assert.deepEqual(numberLines([["A", "1"], ["B", "2"], ["C", "3"]]),
-    ["A 1 ・ B 2", "C 3"]);
-  assert.deepEqual(numberLines([]), ["", ""]);
+test("smallLine shows weight delta and unread count", () => {
+  assert.equal(smallLine(DUMMY), "体重 -0.5kg ・ 未読 7");
 });
 
-test("smallNumbersLine shows first and last pair", () => {
-  const pairs = [["A", "1"], ["B", "2"], ["C", "3"]];
-  assert.equal(smallNumbersLine(pairs), "A 1 ・ C 3");
-  assert.equal(smallNumbersLine([["A", "1"]]), "A 1");
-  assert.equal(smallNumbersLine([]), "");
+test("APP_LINKS lists Gemini, Dot and Muse with tap targets", () => {
+  assert.deepEqual(APP_LINKS.map((a) => a.name), ["Gemini", "Dot", "Muse"]);
+  for (const app of APP_LINKS) {
+    assert.ok(app.url.includes("://"), `${app.name} has a URL`);
+  }
 });
 
 test("MOCK data has the shape the widget builders expect", () => {
@@ -42,10 +63,6 @@ test("MOCK data has the shape the widget builders expect", () => {
   assert.equal(typeof MOCK.weather, "string");
   assert.ok(Array.isArray(MOCK.tomorrow));
   assert.ok(MOCK.tomorrow.every((s) => typeof s === "string"));
-  assert.ok(Array.isArray(MOCK.numbers));
-  assert.ok(MOCK.numbers.length >= 2);
-  for (const pair of MOCK.numbers) {
-    assert.equal(pair.length, 2);
-    assert.ok(pair.every((s) => typeof s === "string"));
-  }
+  assert.equal(rightRows(MOCK).length, 3);
+  assert.ok(smallLine(MOCK).length > 0);
 });
