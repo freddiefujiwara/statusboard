@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
   MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL,
-  headerText, weatherLine, rightRows, smallLine,
+  headerText, weatherLine, rightRows, appIconLabel, smallLine,
 } =
   require("../StatusBoard.js");
 
@@ -35,8 +35,8 @@ test("weatherLine shows icon, min/max temperature and rain chance", () => {
   assert.equal(weatherLine(DUMMY), "☁️ 5°/12° 降水20%");
 });
 
-test("left column tap targets are Yahoo Weather app and Google Calendar", () => {
-  assert.equal(WEATHER_URL, "yjweather://");
+test("left column tap targets are Yahoo Weather and Google Calendar", () => {
+  assert.equal(WEATHER_URL, "https://weather.yahoo.co.jp/weather/");
   assert.equal(CALENDAR_URL, "googlecalendar://");
 });
 
@@ -61,11 +61,22 @@ test("smallLine shows weight delta and unread count", () => {
   assert.equal(smallLine(DUMMY), "体重 -0.5kg ・ 未読 7");
 });
 
-test("APP_LINKS lists Gemini, Dot and Muse with tap targets", () => {
-  assert.deepEqual(APP_LINKS.map((a) => a.name), ["Gemini", "Dot", "Muse"]);
+test("APP_LINKS lists Gemini, Dot and Claude with icons and tap targets", () => {
+  assert.deepEqual(APP_LINKS.map((a) => a.name), ["Gemini", "Dot", "Claude"]);
+  assert.deepEqual(APP_LINKS.map((a) => a.icon), ["✦", "●", "◐"]);
+  // The three symbols must stay visually distinct.
+  assert.equal(new Set(APP_LINKS.map((a) => a.icon)).size, 3);
   for (const app of APP_LINKS) {
     assert.ok(app.url.includes("://"), `${app.name} has a URL`);
   }
+});
+
+test("appIconLabel shows symbol and name for the icon row", () => {
+  assert.deepEqual(APP_LINKS.map(appIconLabel), [
+    "✦ Gemini",
+    "● Dot",
+    "◐ Claude",
+  ]);
 });
 
 test("MOCK data has the shape the widget builders expect", () => {
