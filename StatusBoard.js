@@ -5,8 +5,9 @@
 // Layout A (information first):
 //   Medium left top    = date / weather icon / min-max temp / rain
 //     chance, tapping through to the Yahoo! Weather app.
-//   Medium left bottom = tomorrow's events, tapping through to
-//     Google Calendar.
+//   Medium left bottom = upcoming events (today + tomorrow,
+//     starting at or after now, nearest first, two lines),
+//     tapping through to Google Calendar.
 //   Medium right top = 2x2 grid, each cell taps through to its app:
 //     asset delta -> /asset    followers delta -> /social
 //     reactions   -> /reader   sleep           -> Health app
@@ -14,12 +15,24 @@
 //     symbol+name item opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
 // Data is dummy for now. Pure logic (headerText, weatherLine,
-// rightTopCells, appIconLabel, smallLine)
+// eventLines, rightTopCells, appIconLabel, smallLine)
 // is exported for Node tests; drawing only runs inside Scriptable.
+
+// Dummy event start (ISO) at a fixed local time, `dayOffset` days
+// from today, so the mock always has upcoming events to show.
+function mockEventStart(dayOffset, hour, minute) {
+  const d = new Date();
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(hour, minute, 0, 0);
+  return d.toISOString();
+}
 
 const MOCK = {
   weather: { icon: "☀️", min: 3, max: 11, precip: 0 },
-  tomorrow: ["9:30 レッスン", "11:40 講座"],
+  events: {
+    today: [{ start: mockEventStart(0, 23, 30), title: "レッスン" }],
+    tomorrow: [{ start: mockEventStart(1, 9, 30), title: "講座" }],
+  },
   asset: { delta: "+0.4%" },
   social: { followersDelta: "+12", reactions: 3 },
   health: { sleep: "5.2h" },
@@ -69,6 +82,34 @@ function headerText(date) {
 function weatherLine(data) {
   const w = data.weather;
   return `${w.icon} ${w.min}°/${w.max}° 降水${w.precip}%`;
+}
+
+// The event lines shown at the bottom left: today's and tomorrow's
+// events starting at or after `now`, nearest first, at most
+// `limit` lines. Tomorrow's events are prefixed with 明日 so the
+// day is clear; today's are just "H:MM title". No upcoming events
+// reads 予定なし. `events` is { today: [{start, title}], tomorrow:
+// [...] } with ISO start times (the statusboard-gas shape).
+function eventLines(events, now, limit = 2) {
+  const all = []
+    .concat((events && events.today) || [], (events && events.tomorrow) || [])
+    .map((ev) => ({ start: new Date(ev && ev.start), title: (ev && ev.title) || "" }))
+    .filter((ev) => !isNaN(ev.start) && ev.start >= now)
+    .sort((a, b) => a.start - b.start)
+    .slice(0, limit);
+  if (all.length === 0) return ["予定なし"];
+  // Format in Asia/Tokyo (UTC+9, no DST) regardless of device zone.
+  const jst = (d) => new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  const dayKey = (d) => {
+    const t = jst(d);
+    return `${t.getUTCFullYear()}-${t.getUTCMonth()}-${t.getUTCDate()}`;
+  };
+  return all.map((ev) => {
+    const t = jst(ev.start);
+    const time = `${t.getUTCHours()}:${String(t.getUTCMinutes()).padStart(2, "0")}`;
+    const prefix = dayKey(ev.start) === dayKey(now) ? "" : "明日 ";
+    return `${prefix}${time} ${ev.title}`;
+  });
 }
 
 // The 2x2 grid at the top right of the medium widget.
@@ -139,9 +180,9 @@ function buildMedium(data, now) {
   const calendarStack = left.addStack();
   calendarStack.layoutVertically();
   calendarStack.url = CALENDAR_URL;
-  addText(calendarStack, "TOMORROW", 10, "#8e8e93", "medium");
+  addText(calendarStack, "予定", 10, "#8e8e93", "medium");
   calendarStack.addSpacer(3);
-  for (const ev of data.tomorrow) {
+  for (const ev of eventLines(data.events, now)) {
     addText(calendarStack, ev, 12.5, "#ffffff");
     calendarStack.addSpacer(2);
   }
@@ -199,7 +240,7 @@ function buildSmall(data, now) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
-    headerText, weatherLine, rightTopCells, appIconLabel, smallLine,
+    headerText, weatherLine, eventLines, rightTopCells, appIconLabel, smallLine,
   };
 }
 

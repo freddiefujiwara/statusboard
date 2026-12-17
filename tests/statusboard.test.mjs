@@ -9,13 +9,16 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
   MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
-  headerText, weatherLine, rightTopCells, appIconLabel, smallLine,
+  headerText, weatherLine, eventLines, rightTopCells, appIconLabel, smallLine,
 } =
   require("../StatusBoard.js");
 
 const DUMMY = {
   weather: { icon: "☁️", min: 5, max: 12, precip: 20 },
-  tomorrow: ["10:00 会議", "15:00 作業"],
+  events: {
+    today: [{ start: "2030-01-01T15:00:00+09:00", title: "作業" }],
+    tomorrow: [{ start: "2030-01-02T10:00:00+09:00", title: "会議" }],
+  },
   asset: { delta: "-0.2%" },
   social: { followersDelta: "-3", reactions: 5 },
   health: { sleep: "6.0h" },
@@ -83,8 +86,46 @@ test("MOCK data has the shape the widget builders expect", () => {
   assert.equal(typeof MOCK.weather.max, "number");
   assert.equal(typeof MOCK.weather.precip, "number");
   assert.ok(weatherLine(MOCK).length > 0);
-  assert.ok(Array.isArray(MOCK.tomorrow));
-  assert.ok(MOCK.tomorrow.every((s) => typeof s === "string"));
+  assert.ok(Array.isArray(MOCK.events.today));
+  assert.ok(Array.isArray(MOCK.events.tomorrow));
+  assert.ok(eventLines(MOCK.events, new Date()).length > 0);
   assert.deepEqual(rightTopCells(MOCK).map((r) => r.length), [2, 2]);
   assert.ok(smallLine(MOCK).length > 0);
+});
+
+test("eventLines shows upcoming today+tomorrow events, nearest first", () => {
+  const now = new Date("2030-01-01T09:00:00+09:00");
+  const events = {
+    today: [
+      { start: "2030-01-01T07:00:00+09:00", title: "過去の予定" },
+      { start: "2030-01-01T15:00:00+09:00", title: "作業" },
+      { start: "2030-01-01T10:00:00+09:00", title: "会議" },
+    ],
+    tomorrow: [
+      { start: "2030-01-02T09:30:00+09:00", title: "講座" },
+    ],
+  };
+  // Past events drop out; today's two nearest fill both lines.
+  assert.deepEqual(eventLines(events, now), ["10:00 会議", "15:00 作業"]);
+});
+
+test("eventLines falls through to tomorrow with a 明日 prefix", () => {
+  const now = new Date("2030-01-01T20:00:00+09:00");
+  const events = {
+    today: [{ start: "2030-01-01T15:00:00+09:00", title: "作業" }],
+    tomorrow: [
+      { start: "2030-01-02T11:40:00+09:00", title: "講座" },
+      { start: "2030-01-02T09:30:00+09:00", title: "レッスン" },
+    ],
+  };
+  assert.deepEqual(eventLines(events, now), [
+    "明日 9:30 レッスン",
+    "明日 11:40 講座",
+  ]);
+});
+
+test("eventLines reads 予定なし when nothing is upcoming", () => {
+  const now = new Date("2030-01-01T20:00:00+09:00");
+  assert.deepEqual(eventLines({ today: [], tomorrow: [] }, now), ["予定なし"]);
+  assert.deepEqual(eventLines(null, now), ["予定なし"]);
 });
