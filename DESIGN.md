@@ -15,7 +15,7 @@ Nodeテストをこのリポジトリで管理する。実データ化は未着�
 よく開くアプリ（Gemini、Dot、Muse）への「開く」導線も候補に含める。
 
 - 左: 日付、次の予定、天気
-- 右: 明日の予定、数字（体重の増減、睡眠、タスク、中国語の進捗など）
+- 右: 明日の予定、数字（体重の増減、睡眠、タスクなど）
 
 ## 非目的
 
@@ -41,7 +41,6 @@ Nodeテストをこのリポジトリで管理する。実データ化は未着�
         |-- gmail-gas（未読数）
         |-- social-gas（反応・コメント）
         |-- ai-gas（未読返信・処理中）
-        |-- xuexi-gas（今日の進捗）
         `-- alarm-gas（次の発話）
 ```
 
@@ -112,7 +111,6 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
   "gmail":  { "unread": 5, "asOf": "2026-12-17T19:00:00+09:00" },
   "social": { "newComments": 2, "followersDelta": 3, "asOf": "2026-12-17T18:00:00+09:00" },
   "ai":     { "unreadReplies": 1, "pending": 0, "asOf": "2026-12-17T19:00:00+09:00" },
-  "xuexi":  { "done": 3, "goal": 5, "asOf": "2026-12-17T19:00:00+09:00" },
   "alarm":  { "nextAt": "2026-12-17T20:05:00+09:00", "label": "リマインド" }
 }
 ```
@@ -120,7 +118,9 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 契約の約束:
 
 - セクションは `weather` / `events` / `health` / `asset` / `tasks` /
-  `reader` / `gmail` / `social` / `ai` / `xuexi` / `alarm` の11つ。
+  `reader` / `gmail` / `social` / `ai` / `alarm` の10つ。
+  xuexi（中国語の進捗）は将来候補（優先度低）とし、API契約には含めない
+  （2026-12-17本人明示）。
   ただしMediumに全部は載らない。表示は時間帯と優先順位で選ぶ（後述）。取得失敗・未実装のセクションは
   キーごとではなく `null` で返す（ウィジェット側の分岐を単純にする）。
 - 各数値には測定・確認時点（`asOf` 等）を付ける。体重は測定時刻、
@@ -165,7 +165,7 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 
 - 朝（〜9時）: 天気、今日の予定、体重・睡眠、期限タスク
 - 日中: 次の予定までの残り、タスク、reader未読
-- 夜（20時〜）: 明日の最初の予定、xuexi進捗、次の発話、資産前日比
+- 夜（20時〜）: 明日の最初の予定、次の発話、資産前日比
 
 ### プライバシー表示モード
 
@@ -187,7 +187,6 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 | gmail | /gmail |
 | social | /social |
 | ai | /ai |
-| xuexi | /xuexi |
 | tasks | /tasks |
 | weather / alarm | 対応画面なし。当面は全体タップ扱い |
 
@@ -244,7 +243,7 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 | 資産 | asset-gas | 資産データ一式のJSON／構成図URL発行 | Google IDトークン／セッション／共有リンク | 同上。純資産・前日比だけの要約アクション＋専用トークンの追加が必要 |
 | タスク | tasks-gas | `action=list`（全リストの未完了タスク、期限付き） | `API_TOKEN`（GAS間用） | なし。そのまま使える。件数集計はstatusboard-gas側で行う |
 | 未読 | reader-gas | `list`（フィード別未読数を含む）等 | オーナーセッションのみ | 機械読み取り用トークンが無い。未読数だけのアクション＋専用トークンの追加が必要。なお既読状態は端末側管理で、サーバーの未読数は記事数ベース |
-| 中国語 | xuexi-gas | 全タブ（cards/drills/words）のJSON | なし（doGetに認証なし） | 今日の進捗（done/goal）は直接返らない。全データ取得は重いので要約アクション追加を推奨。認証なしの現状も合わせて見直し候補 |
+| 中国語 | xuexi-gas | 全タブ（cards/drills/words）のJSON | なし（doGetに認証なし） | 記録として残すのみ。優先度低のため、要約アクション追加・認証追加などの対応は不要・後回し（2026-12-17本人明示） |
 | メール | gmail-gas | スレッド検索（セッション必須）／未読受信トレイRSS | Google IDトークン→セッション／`RSS_TOKEN` | 未読数を返す機械読み取りAPIが無い。RSS解析で代用可能だが、未読数だけの要約アクション＋専用トークン追加を推奨 |
 | SNS反応 | social-gas | フォロワー数（`sns_counts`、公開）／コメントRSS（Instagram・Threads）／詳細（`sns_detail`） | なし（公開分）／`COMMENTS_RSS_TOKEN`／Google IDトークン・共有リンク | 新着コメント数・反応の増減をまとめる要約アクション追加を推奨。公開のフォロワー数はそのまま使える |
 | AI | ai-gas | 会話一覧（`action=list`、状態・既読含む）／結果取得／返信RSS | `API_TOKEN`（依頼・削除もできる強い権限）／`RSS_TOKEN` | 未読返信数・処理中件数は一覧から算出可能。ただし`API_TOKEN`は強すぎるため、読み取り専用トークン＋要約アクション追加を推奨 |
@@ -260,8 +259,8 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 - health-gas / asset-gas / reader-gas はセッション・共有リンク認証で、
   フルアクセスの資格情報をstatusboard-gasに置くのは過剰。
   読み取り専用・要約のみ・専用トークンのアクションを各GASに足す。
-- xuexi-gas は認証なしで全データが返る。StatusBoard以前の問題として、
-  要約アクション追加と合わせて認証を付けるか本人の判断が要る。
+- xuexi-gas は認証なしで全データが返るが、xuexi自体の優先度が低いため
+  認証追加などの対応は不要・後回しとし、判断も求めない。
 
 ## 段階計画
 
@@ -273,9 +272,12 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 4. v2: 資産・タスク・reader未読・gmail未読・social反応・ai未読返信を追加。
    よく開くWebアプリへのタップ遷移を欄ごとに分ける。
    tasks-gasは既存API、他は各GASへの要約アクション追加を含む。
-5. v3: 中国語・アラームと、Gemini／Dot／Museへの導線（置き方と
+5. v3: アラームと、Gemini／Dot／Museへの導線（置き方と
    URLスキームの実機確認が前提）。
 6. 表示モード・時間帯切替の調整（実機で見ながら）。
+
+将来候補（優先度低）: xuexi（中国語の進捗）。段階計画には含めず、
+必要になった時点で改めて検討する。
 
 各段階で、PRのCI緑だけでなく、statusboard-gasの実応答と実機表示まで
 確認してから完了とする。
@@ -283,7 +285,6 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 ## 未決定事項（本人が決めるもの）
 
 - 資産・体重の既定表示（実数／増減のみ／非表示）。提案は増減のみ。
-- xuexi-gasに認証を付けるかどうか（現状は認証なしで全データが返る）。
 - calendar-gas／weather-gasはRSS解析で済ませるか、JSONアクションを足すか。
   提案はJSONアクション追加。
 - トークンのローテーション頻度（提案は漏えい疑い時と機種変更時のみ）。
