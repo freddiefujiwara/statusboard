@@ -9,7 +9,9 @@ the top right, a 2x2 grid shows the asset delta, follower delta,
 reactions, and sleep, each cell tapping through to the matching
 app (/asset, /social, /reader, and the Health app). The bottom
 right is an icon row (✦ Gemini, ● Dot, ✳ Claude duet) where each
-item opens its app. The data is still dummy
+item opens its app (Gemini opens https://gemini.google.com, since
+the googlegemini:// scheme did not open anything on the owner's
+device, confirmed 2026-12-17). The data is still dummy
 data; connecting it to real data sources is planned.
 
 ## How it works

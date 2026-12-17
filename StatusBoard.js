@@ -28,8 +28,11 @@ const MOCK = {
 // Tap targets for the app row. URL schemes checked on the web
 // 2026-12-17; none of them is officially documented, so any of them
 // may stop working after an app update:
-// - Gemini: googlegemini:// is reported to open the standalone
-//   Gemini app (single community report; verify on device).
+// - Gemini: googlegemini:// was reported to open the standalone
+//   Gemini app, but it did not open anything on the owner's device
+//   (confirmed 2026-12-17). https://gemini.google.com is used
+//   instead: it may open the app via universal link, and otherwise
+//   opens the web version. Verify on device.
 // - Dot: Dot lives inside the ChatGPT app; chatgpt:// opens that app
 //   (not Dot directly).
 // - Claude duet: a separate standalone app from Claude itself.
@@ -41,7 +44,7 @@ const MOCK = {
 // The symbols are plain text glyphs so they render reliably in
 // Scriptable and the three items stay visually distinct.
 const APP_LINKS = [
-  { name: "Gemini", icon: "✦", color: "#a78bfa", url: "googlegemini://" },
+  { name: "Gemini", icon: "✦", color: "#a78bfa", url: "https://gemini.google.com" },
   { name: "Dot", icon: "●", color: "#f5f5f7", url: "chatgpt://" },
   { name: "Claude duet", icon: "✳", color: "#ff8c42", url: "https://claude.ai/duet" },
 ];
