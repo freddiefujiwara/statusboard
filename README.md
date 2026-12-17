@@ -1,10 +1,12 @@
 # statusboard
 
 StatusBoard is a home-screen widget for the
-[Scriptable](https://scriptable.app/) app on iPhone. It shows the next
-calendar event, the weather, tomorrow's events, and a few numbers.
-The data is still dummy data; connecting it to real data sources is
-planned.
+[Scriptable](https://scriptable.app/) app on iPhone. The medium widget
+shows the date, the next calendar event, the weather, and tomorrow's
+events on the left. On the right, each row shows a few numbers and
+taps through to the matching web app: health, tasks/reader, and
+assets, plus a Gemini / Dot / Muse app row. The data is still dummy
+data; connecting it to real data sources is planned.
 
 ## How it works
 
@@ -30,7 +32,7 @@ planned.
 
 ## Tests
 
-The pure logic of the widget (date formatting, number lines) is
+The pure logic of the widget (date formatting, tappable rows) is
 tested with Node's built-in test runner. No dependencies are needed:
 
 ```sh
