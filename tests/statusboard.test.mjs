@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
   MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
-  headerText, weatherLine, rightTopCells, smallLine,
+  headerText, weatherLine, rightTopCells, appIconLabel, smallLine,
 } =
   require("../StatusBoard.js");
 
@@ -56,14 +56,24 @@ test("smallLine shows asset delta and reactions", () => {
   assert.equal(smallLine(DUMMY), "資産 -0.2% ・ 反応 5");
 });
 
-test("APP_LINKS lists Gemini, Dot and Claude with icons and tap targets", () => {
-  assert.deepEqual(APP_LINKS.map((a) => a.name), ["Gemini", "Dot", "Claude"]);
+test("APP_LINKS lists Gemini, Dot and Claude duet with icons and tap targets", () => {
+  assert.deepEqual(APP_LINKS.map((a) => a.name), ["Gemini", "Dot", "Claude duet"]);
   assert.deepEqual(APP_LINKS.map((a) => a.icon), ["✦", "●", "✳"]);
+  // The three symbols must stay visually distinct.
+  assert.equal(new Set(APP_LINKS.map((a) => a.icon)).size, 3);
   assert.equal(APP_LINKS[2].color, "#ff8c42");
   assert.equal(APP_LINKS[0].url, "googlegemini://");
   for (const app of APP_LINKS) {
     assert.ok(app.url.includes("://"), `${app.name} has a URL`);
   }
+});
+
+test("appIconLabel shows symbol and name for the icon row", () => {
+  assert.deepEqual(APP_LINKS.map(appIconLabel), [
+    "✦ Gemini",
+    "● Dot",
+    "✳ Claude duet",
+  ]);
 });
 
 test("MOCK data has the shape the widget builders expect", () => {
