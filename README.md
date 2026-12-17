@@ -4,10 +4,11 @@ StatusBoard is a home-screen widget for the
 [Scriptable](https://scriptable.app/) app on iPhone. The medium widget
 shows the date and weather (icon, min/max temperature, rain chance)
 at the top left, tapping through to the Yahoo! Weather app, and tomorrow's
-events at the bottom left, tapping through to Google Calendar. On
-the right, each row shows a few numbers and
-taps through to the matching web app: health, tasks/reader, and
-assets, plus a Gemini / Dot / Muse app row. The data is still dummy
+events at the bottom left, tapping through to Google Calendar. At
+the top right, a 2x2 grid shows the asset delta, follower delta,
+reactions, and sleep, each cell tapping through to the matching
+app (/asset, /social, /reader, and the Health app). Below it, a
+Gemini / Dot / Claude icon row opens each app. The data is still dummy
 data; connecting it to real data sources is planned.
 
 ## How it works
@@ -34,7 +35,7 @@ data; connecting it to real data sources is planned.
 
 ## Tests
 
-The pure logic of the widget (date formatting, tappable rows) is
+The pure logic of the widget (date formatting, tappable grid cells) is
 tested with Node's built-in test runner. No dependencies are needed:
 
 ```sh
