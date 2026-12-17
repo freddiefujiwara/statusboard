@@ -3,20 +3,23 @@
 // icon-color: deep-gray; icon-glyph: magic;
 // StatusBoard (mock data) — /shortcuts 2026-12-17
 // Layout A (information first):
-//   Medium left  = date / next event / weather / tomorrow's events.
+//   Medium left top    = date / weather icon / min-max temp / rain
+//     chance, tapping through to Yahoo! Weather.
+//   Medium left bottom = tomorrow's events, tapping through to
+//     Google Calendar.
 //   Medium right = one row per area, each row taps through to its app:
 //     health row  -> /health
 //     tasks+unread row -> /reader (仮置き: tasks and reader unread share
 //       one row and one tap target for now; split when real data lands)
 //     asset+reactions row -> /asset
 //     Gemini / Dot / Muse row -> each name opens its app (see APP_LINKS)
-//   Small = date / next event / weather / one numbers line.
-// Data is dummy for now. Pure logic (headerText, rightRows, smallLine)
+//   Small = date / weather / one numbers line.
+// Data is dummy for now. Pure logic (headerText, weatherLine,
+// rightRows, smallLine)
 // is exported for Node tests; drawing only runs inside Scriptable.
 
 const MOCK = {
-  nextEvent: "明日8:00 予定",
-  weather: "晴れ 3°/11° 降水0%",
+  weather: { icon: "☀️", min: 3, max: 11, precip: 0 },
   tomorrow: ["9:30 レッスン", "11:40 講座"],
   health: { weightDelta: "-0.3kg", sleep: "5.2h" },
   tasks: { due: 2 },
@@ -40,9 +43,18 @@ const APP_LINKS = [
   { name: "Muse", url: "hatch://" },
 ];
 
+const WEATHER_URL = "https://weather.yahoo.co.jp/weather/";
+const CALENDAR_URL = "googlecalendar://";
+
 function headerText(date) {
   const dow = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][date.getDay()];
   return `${dow} ${date.getDate()}`;
+}
+
+// The weather line shown at the top left: icon, min/max, rain chance.
+function weatherLine(data) {
+  const w = data.weather;
+  return `${w.icon} ${w.min}°/${w.max}° 降水${w.precip}%`;
 }
 
 // The tappable rows on the right side of the medium widget.
@@ -87,25 +99,29 @@ function buildMedium(data, now) {
   w.setPadding(14, 16, 14, 16);
   w.refreshAfterDate = new Date(now.getTime() + 15 * 60 * 1000);
 
-  w.url = "googlecalendar://";
+  w.url = CALENDAR_URL;
   const row = w.addStack();
   row.layoutHorizontally();
 
   const left = row.addStack();
   left.layoutVertically();
-  left.url = "googlecalendar://";
-  addText(left, headerText(now), 11, "#aeaeb2", "medium");
-  left.addSpacer(4);
-  const title = addText(left, data.nextEvent, 19, "#ffffff", "light");
-  title.lineLimit = 2;
-  left.addSpacer(6);
-  addText(left, data.weather, 12.5, "#e5e5ea");
+
+  const weatherStack = left.addStack();
+  weatherStack.layoutVertically();
+  weatherStack.url = WEATHER_URL;
+  addText(weatherStack, headerText(now), 11, "#aeaeb2", "medium");
+  weatherStack.addSpacer(4);
+  addText(weatherStack, weatherLine(data), 17, "#ffffff", "light");
   left.addSpacer(10);
-  addText(left, "TOMORROW", 10, "#8e8e93", "medium");
-  left.addSpacer(3);
+
+  const calendarStack = left.addStack();
+  calendarStack.layoutVertically();
+  calendarStack.url = CALENDAR_URL;
+  addText(calendarStack, "TOMORROW", 10, "#8e8e93", "medium");
+  calendarStack.addSpacer(3);
   for (const ev of data.tomorrow) {
-    addText(left, ev, 12.5, "#ffffff");
-    left.addSpacer(2);
+    addText(calendarStack, ev, 12.5, "#ffffff");
+    calendarStack.addSpacer(2);
   }
 
   row.addSpacer(16);
@@ -137,20 +153,20 @@ function buildSmall(data, now) {
   w.backgroundColor = new Color("#1c1c1e");
   w.setPadding(14, 16, 14, 16);
   w.refreshAfterDate = new Date(now.getTime() + 15 * 60 * 1000);
-  w.url = "googlecalendar://";
+  w.url = WEATHER_URL;
   addText(w, headerText(now), 11, "#aeaeb2", "medium");
   w.addSpacer(4);
-  const title = addText(w, data.nextEvent, 20, "#ffffff", "light");
-  title.lineLimit = 2;
+  addText(w, weatherLine(data), 17, "#ffffff", "light");
   w.addSpacer(6);
-  addText(w, data.weather, 12.5, "#e5e5ea");
-  w.addSpacer(2);
   addText(w, smallLine(data), 12.5, "#64d2ff");
   return w;
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { MOCK, APP_LINKS, headerText, rightRows, smallLine };
+  module.exports = {
+    MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL,
+    headerText, weatherLine, rightRows, smallLine,
+  };
 }
 
 // Drawing runs only inside Scriptable (config/Script globals exist there).

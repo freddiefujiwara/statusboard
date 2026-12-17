@@ -7,12 +7,14 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const { MOCK, APP_LINKS, headerText, rightRows, smallLine } =
+const {
+  MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL,
+  headerText, weatherLine, rightRows, smallLine,
+} =
   require("../StatusBoard.js");
 
 const DUMMY = {
-  nextEvent: "明日9:00 予定",
-  weather: "曇り 5°/12° 降水20%",
+  weather: { icon: "☁️", min: 5, max: 12, precip: 20 },
   tomorrow: ["10:00 会議", "15:00 作業"],
   health: { weightDelta: "-0.5kg", sleep: "6.0h" },
   tasks: { due: 1 },
@@ -27,6 +29,15 @@ test("headerText formats weekday and day of month", () => {
   // 2026-12-20 is a Sunday; single-digit days are not zero-padded.
   assert.equal(headerText(new Date(2026, 11, 20)), "SUN 20");
   assert.equal(headerText(new Date(2027, 0, 1)), "FRI 1");
+});
+
+test("weatherLine shows icon, min/max temperature and rain chance", () => {
+  assert.equal(weatherLine(DUMMY), "☁️ 5°/12° 降水20%");
+});
+
+test("left column tap targets are Yahoo Weather and Google Calendar", () => {
+  assert.equal(WEATHER_URL, "https://weather.yahoo.co.jp/weather/");
+  assert.equal(CALENDAR_URL, "googlecalendar://");
 });
 
 test("rightRows builds one tappable row per area", () => {
@@ -58,9 +69,11 @@ test("APP_LINKS lists Gemini, Dot and Muse with tap targets", () => {
 });
 
 test("MOCK data has the shape the widget builders expect", () => {
-  assert.equal(typeof MOCK.nextEvent, "string");
-  assert.ok(MOCK.nextEvent.length > 0);
-  assert.equal(typeof MOCK.weather, "string");
+  assert.equal(typeof MOCK.weather.icon, "string");
+  assert.equal(typeof MOCK.weather.min, "number");
+  assert.equal(typeof MOCK.weather.max, "number");
+  assert.equal(typeof MOCK.weather.precip, "number");
+  assert.ok(weatherLine(MOCK).length > 0);
   assert.ok(Array.isArray(MOCK.tomorrow));
   assert.ok(MOCK.tomorrow.every((s) => typeof s === "string"));
   assert.equal(rightRows(MOCK).length, 3);
