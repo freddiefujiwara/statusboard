@@ -10,11 +10,11 @@
 //   Medium right top = 2x2 grid, each cell taps through to its app:
 //     asset delta -> /asset    followers delta -> /social
 //     reactions   -> /reader   sleep           -> Health app
-//   Medium right bottom = Gemini / Dot / Claude icon row; each item
-//     opens its app (see APP_LINKS).
+//   Medium right bottom = Gemini / Dot / Claude duet icon row; each
+//     symbol+name item opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
 // Data is dummy for now. Pure logic (headerText, weatherLine,
-// rightTopCells, smallLine)
+// rightTopCells, appIconLabel, smallLine)
 // is exported for Node tests; drawing only runs inside Scriptable.
 
 const MOCK = {
@@ -32,12 +32,21 @@ const MOCK = {
 //   Gemini app (single community report; verify on device).
 // - Dot: Dot lives inside the ChatGPT app; chatgpt:// opens that app
 //   (not Dot directly).
-// - Muse: hatch:// opens the Muse app (unofficial, user-confirmed).
+// - Claude duet: hatch:// opens the Muse app (unofficial,
+//   user-confirmed). The display name is "Claude duet" even though
+//   the scheme is hatch://.
+// The symbols are plain text glyphs so they render reliably in
+// Scriptable and the three items stay visually distinct.
 const APP_LINKS = [
   { name: "Gemini", icon: "✦", color: "#a78bfa", url: "googlegemini://" },
   { name: "Dot", icon: "●", color: "#f5f5f7", url: "chatgpt://" },
-  { name: "Claude", icon: "✳", color: "#ff8c42", url: "hatch://" },
+  { name: "Claude duet", icon: "✳", color: "#ff8c42", url: "hatch://" },
 ];
+
+// The label shown for one item in the bottom-right icon row.
+function appIconLabel(app) {
+  return `${app.icon} ${app.name}`;
+}
 
 // Yahoo! Weather app URL scheme (unofficial; verify on device).
 const WEATHER_URL = "yjweather://";
@@ -135,8 +144,11 @@ function buildMedium(data, now) {
 
   const right = row.addStack();
   right.layoutVertically();
+
+  const rightTop = right.addStack();
+  rightTop.layoutVertically();
   for (const cells of rightTopCells(data)) {
-    const gridRow = right.addStack();
+    const gridRow = rightTop.addStack();
     gridRow.layoutHorizontally();
     cells.forEach((cell, i) => {
       if (i > 0) gridRow.addSpacer(12);
@@ -145,17 +157,21 @@ function buildMedium(data, now) {
       stack.url = cell.url;
       addText(stack, cell.text, 12.5, "#64d2ff");
     });
-    right.addSpacer(8);
+    rightTop.addSpacer(8);
   }
+
+  right.addSpacer(4);
+
   const appRow = right.addStack();
   appRow.layoutHorizontally();
-  for (const app of APP_LINKS) {
+  appRow.centerAlignContent();
+  APP_LINKS.forEach((app, i) => {
+    if (i > 0) appRow.addSpacer(10);
     const stack = appRow.addStack();
     stack.layoutVertically();
     stack.url = app.url;
-    addText(stack, `${app.icon} ${app.name}`, 12.5, app.color);
-    appRow.addSpacer(12);
-  }
+    addText(stack, appIconLabel(app), 12, app.color, "medium");
+  });
 
   return w;
 }
@@ -177,7 +193,7 @@ function buildSmall(data, now) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     MOCK, APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
-    headerText, weatherLine, rightTopCells, smallLine,
+    headerText, weatherLine, rightTopCells, appIconLabel, smallLine,
   };
 }
 
