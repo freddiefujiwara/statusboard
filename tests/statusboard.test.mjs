@@ -35,8 +35,8 @@ test("weatherLine shows icon, min/max temperature and rain chance", () => {
   assert.equal(weatherLine(DUMMY), "☁️ 5°/12° 降水20%");
 });
 
-test("left column tap targets are Yahoo Weather and Google Calendar", () => {
-  assert.equal(WEATHER_URL, "https://weather.yahoo.co.jp/weather/");
+test("left column tap targets are Yahoo Weather app and Google Calendar", () => {
+  assert.equal(WEATHER_URL, "yjweather://");
   assert.equal(CALENDAR_URL, "googlecalendar://");
 });
 

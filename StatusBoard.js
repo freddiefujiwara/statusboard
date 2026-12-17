@@ -4,7 +4,7 @@
 // StatusBoard (mock data) — /shortcuts 2026-12-17
 // Layout A (information first):
 //   Medium left top    = date / weather icon / min-max temp / rain
-//     chance, tapping through to Yahoo! Weather.
+//     chance, tapping through to the Yahoo! Weather app.
 //   Medium left bottom = tomorrow's events, tapping through to
 //     Google Calendar.
 //   Medium right = one row per area, each row taps through to its app:
@@ -43,7 +43,8 @@ const APP_LINKS = [
   { name: "Muse", url: "hatch://" },
 ];
 
-const WEATHER_URL = "https://weather.yahoo.co.jp/weather/";
+// Yahoo! Weather app URL scheme (unofficial; verify on device).
+const WEATHER_URL = "yjweather://";
 const CALENDAR_URL = "googlecalendar://";
 
 function headerText(date) {
