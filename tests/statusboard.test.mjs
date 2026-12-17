@@ -60,6 +60,7 @@ test("APP_LINKS lists Gemini, Dot and Claude with icons and tap targets", () => 
   assert.deepEqual(APP_LINKS.map((a) => a.name), ["Gemini", "Dot", "Claude"]);
   assert.deepEqual(APP_LINKS.map((a) => a.icon), ["✦", "●", "✳"]);
   assert.equal(APP_LINKS[2].color, "#ff8c42");
+  assert.equal(APP_LINKS[0].url, "googlegemini://");
   for (const app of APP_LINKS) {
     assert.ok(app.url.includes("://"), `${app.name} has a URL`);
   }

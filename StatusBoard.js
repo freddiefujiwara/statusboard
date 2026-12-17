@@ -28,14 +28,13 @@ const MOCK = {
 // Tap targets for the app row. URL schemes checked on the web
 // 2026-12-17; none of them is officially documented, so any of them
 // may stop working after an app update:
-// - Gemini: googleapp://robin opens Gemini inside the Google app
-//   (9to5Google, 2024-07-19). The standalone Gemini app's own scheme
-//   is unconfirmed.
+// - Gemini: googlegemini:// is reported to open the standalone
+//   Gemini app (single community report; verify on device).
 // - Dot: Dot lives inside the ChatGPT app; chatgpt:// opens that app
 //   (not Dot directly).
 // - Muse: hatch:// opens the Muse app (unofficial, user-confirmed).
 const APP_LINKS = [
-  { name: "Gemini", icon: "✦", color: "#a78bfa", url: "googleapp://robin" },
+  { name: "Gemini", icon: "✦", color: "#a78bfa", url: "googlegemini://" },
   { name: "Dot", icon: "●", color: "#f5f5f7", url: "chatgpt://" },
   { name: "Claude", icon: "✳", color: "#ff8c42", url: "hatch://" },
 ];
