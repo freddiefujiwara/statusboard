@@ -338,16 +338,19 @@ function resolveDisplayData(fetched, cached) {
 const REFRESH_SLOTS_JST = [[6, 0], [12, 30], [20, 30]];
 function nextRefreshDate(now) {
   const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  let next = null;
   for (let day = 0; day <= 1; day++) {
     for (const [h, m] of REFRESH_SLOTS_JST) {
       const slotJst = Date.UTC(
         jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate() + day, h, m
       );
       const slot = new Date(slotJst - 9 * 60 * 60 * 1000);
-      if (slot > now) return slot;
+      // Tomorrow's 06:00 slot is always in the future, so the
+      // first future slot found is the next refresh hope.
+      if (slot > now && next === null) next = slot;
     }
   }
-  // Unreachable: tomorrow's 06:00 slot is always in the future.
+  return next;
 }
 
 function apiUrl(token, now = Date.now()) {

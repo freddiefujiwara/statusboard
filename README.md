@@ -98,7 +98,9 @@ node --experimental-test-coverage --test tests/statusboard.test.mjs
 `npm test` (via `tests/run.mjs`) prints the coverage table (line /
 branch / function percentages and uncovered lines) after the test
 results, and in GitHub Actions also surfaces it as a run annotation
-and job summary.
+and job summary. The runner also gates on coverage: every source
+file must be in the table with 100% line and function coverage and
+at least 98% branch coverage, or the test run fails.
 
 ## Notes
 

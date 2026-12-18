@@ -831,3 +831,84 @@ test("setup refuses an empty token", async () => {
     assert.equal(seen.completed, true);
   }
 });
+
+test("more branch edges in pure logic and drawing", () => {
+  installDrawingMocks();
+  const now = new Date("2030-01-01T09:00:00+09:00");
+  // Weather with non-string icon / summary and one-sided temps.
+  assert.equal(
+    weatherLine({ weather: { icon: 42, tempMin: 1, tempMax: null, precipChance: 0 } }),
+    "— 1°/— 0%"
+  );
+  assert.equal(weatherLine({ weather: { summary: 42 } }), "—");
+  assert.equal(
+    weatherLine({ weather: { icon: "☀️", tempMin: null, tempMax: null, precipChance: 10 } }),
+    "☀️ —/— 10%"
+  );
+  // Drawing with null data entirely.
+  assert.ok(collectTexts(buildMedium(null, now, "")).includes("📈"));
+  assert.ok(collectTexts(buildSmall(null, now, "")).some((t) => t.includes("反応 —")));
+  // Payload / cache edges.
+  assert.equal(isValidPayload(42), false);
+  assert.equal(parseCachedPayload(undefined), null);
+  assert.equal(generatedAtLabel(undefined), null);
+  assert.equal(resolveDisplayData({ ok: false }, { ok: false }).source, "empty");
+});
+
+test("loadDisplayData survives a cache write failure on live data", async () => {
+  globalThis.FileManager = {
+    local: () => mockFileManager({ exists: false, writeThrows: true }),
+  };
+  globalThis.Keychain = { contains: () => true, get: () => "dummy-token" };
+  globalThis.Request = class { async loadJSON() { return DUMMY; } };
+  assert.equal((await loadDisplayData()).source, "live");
+});
+
+test("StatusBoard.js runs without a module object (Scriptable shape)", async () => {
+  installDrawingMocks();
+  const seen = { widget: null, completed: false };
+  const sandbox = {
+    console,
+    ListWidget: MockStack,
+    Color: MockColor,
+    Font: MockFont,
+    Size: MockSize,
+    FileManager: { local: () => mockFileManager({ exists: false }) },
+    Keychain: { contains: () => false, get: () => null },
+    Request: class { async loadJSON() { return { ok: false }; } },
+    config: { widgetFamily: "medium", runsInWidget: true },
+    Script: {
+      setWidget: (w) => { seen.widget = w; },
+      complete: () => { seen.completed = true; },
+    },
+    // No `module` in the sandbox: the export block is skipped.
+  };
+  await runScriptableFile("../StatusBoard.js", sandbox);
+  for (let i = 0; i < 10 && !seen.completed; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.ok(seen.widget);
+  assert.equal(seen.completed, true);
+});
+
+test("StatusBoard.js does not draw when config or Script is missing", async () => {
+  installDrawingMocks();
+  const base = {
+    console,
+    ListWidget: MockStack,
+    Color: MockColor,
+    Font: MockFont,
+    Size: MockSize,
+    module: { exports: {} },
+  };
+  // config present, Script missing.
+  await runScriptableFile("../StatusBoard.js", {
+    ...base, config: { widgetFamily: "medium", runsInWidget: true },
+  });
+  // Script present, config missing.
+  await runScriptableFile("../StatusBoard.js", {
+    ...base, Script: { setWidget: () => {}, complete: () => {} },
+  });
+  // module present but without exports.
+  await runScriptableFile("../StatusBoard.js", { ...base, module: {} });
+});

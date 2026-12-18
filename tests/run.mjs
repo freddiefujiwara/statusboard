@@ -39,4 +39,26 @@ if (rows.length > 0) {
   }
 }
 
-process.exit(result.status === null ? 1 : result.status);
+// Coverage gate: every source file must appear in the table with
+// 100% line and function coverage and at least 98% branch
+// coverage, so coverage cannot silently regress.
+const EXPECTED = ["StatusBoard.js", "StatusBoardLoader.js", "StatusBoardSetup.js"];
+let gateFailed = false;
+for (const file of EXPECTED) {
+  const row = rows.find((line) => line.startsWith(file));
+  if (!row) {
+    console.error(`coverage gate: ${file} missing from the coverage table`);
+    gateFailed = true;
+    continue;
+  }
+  const numbers = row.split("|").slice(1, 4).map((part) => parseFloat(part));
+  const [linePct, branchPct, funcPct] = numbers;
+  if (!(linePct >= 100 && funcPct >= 100 && branchPct >= 98)) {
+    console.error(
+      `coverage gate: ${file} line ${linePct} branch ${branchPct} funcs ${funcPct}`
+    );
+    gateFailed = true;
+  }
+}
+
+process.exit(gateFailed ? 1 : result.status === null ? 1 : result.status);
