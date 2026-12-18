@@ -107,7 +107,7 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
     "asOf": "2026-12-17T07:30:00+09:00"
   },
   "tasks":  { "dueToday": 3, "overdue": 1, "asOf": "2026-12-17T19:00:00+09:00" },
-  "reader": { "unread": 42, "asOf": "2026-12-17T19:00:00+09:00" },
+  "reader": { "unread": 42, "snsUnread": 5, "asOf": "2026-12-17T19:00:00+09:00" },
   "gmail":  { "unread": 5, "asOf": "2026-12-17T19:00:00+09:00" },
   "social": { "newComments": 2, "followersDelta": 3, "asOf": "2026-12-17T18:00:00+09:00" },
   "ai":     { "unreadReplies": 1, "pending": 0, "asOf": "2026-12-17T19:00:00+09:00" },
@@ -164,8 +164,28 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 表示セクションの選択は純粋関数として切り出し、Nodeでテストする。
 
 - 朝（〜9時）: 天気、今日の予定、体重・睡眠、期限タスク
-- 日中: 次の予定までの残り、タスク、reader未読
+- 日中: 次の予定までの残り、タスク
+  （readerの全体未読は表示しない。2026-12-18本人判断）
 - 夜（20時〜）: 明日の最初の予定、次の発話、資産前日比
+
+### SNS未読バッジ
+
+readerの全体未読数は出さない（本人が知りたいのはSNSの通知だけ。
+2026-12-18本人判断）。代わりに、readerの「個人」タブにある通知系
+5フィード（X freddie通知・X anemone通知・Instagramコメント・
+Instagram DM・Threads返信）の未読を合算し、アプリアイコンの
+バッジのように赤い丸に件数を出す。
+
+- 数の出どころ: reader-gas `statusboard_summary` の `snsUnread`。
+  これらのフィードはブラウザ取得で articles に入らないため、
+  reader-gas が要約のたびにフィードを取得し、ブラウザと同じ記事ID
+  規則で read_states（端末間で同期した既読）と照合して数える。
+  statusboard-gas は `reader.snsUnread` としてそのまま渡す。
+- 置き場所: Mediumの右上グリッドの「反応」欄の右上。0件・不明
+  （`null`）のときはバッジを出さない。100件以上は「99+」。
+- Smallはバッジを置く余白が無いため、数字行の末尾に「SNS N」を
+  未読があるときだけ足す。
+- タップ先: /reader（欄全体のタップ先と同じ）。
 
 ### プライバシー表示モード
 
@@ -242,7 +262,7 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 | 健康 | health-gas | シート全体・単一シートのJSON読み取り／Apple Health取り込み用エンドポイント | Google IDトークン／セッション／共有リンク（読み取り）。取り込み用は専用トークン | 機械読み取り用の専用トークンが無い。体重増減・睡眠だけを返す要約アクション＋専用トークンの追加が必要 |
 | 資産 | asset-gas | 資産データ一式のJSON／構成図URL発行 | Google IDトークン／セッション／共有リンク | 同上。純資産・前日比だけの要約アクション＋専用トークンの追加が必要 |
 | タスク | tasks-gas | `action=list`（全リストの未完了タスク、期限付き） | `API_TOKEN`（GAS間用） | なし。そのまま使える。件数集計はstatusboard-gas側で行う |
-| 未読 | reader-gas | `list`（フィード別未読数を含む）等 | オーナーセッションのみ | 機械読み取り用トークンが無い。未読数だけのアクション＋専用トークンの追加が必要。なお既読状態は端末側管理で、サーバーの未読数は記事数ベース |
+| 未読 | reader-gas | `statusboard_summary`（専用トークン） | `STATUSBOARD_TOKEN` | 実装済み。`snsUnread`（個人タブの通知系5フィードの未読、read_statesと照合）をバッジに使う。全体の `unread` は表示に使わない |
 | 中国語 | xuexi-gas | 全タブ（cards/drills/words）のJSON | なし（doGetに認証なし） | 記録として残すのみ。優先度低のため、要約アクション追加・認証追加などの対応は不要・後回し（2026-12-17本人明示） |
 | メール | gmail-gas | スレッド検索（セッション必須）／未読受信トレイRSS | Google IDトークン→セッション／`RSS_TOKEN` | 未読数を返す機械読み取りAPIが無い。RSS解析で代用可能だが、未読数だけの要約アクション＋専用トークン追加を推奨 |
 | SNS反応 | social-gas | フォロワー数（`sns_counts`、公開）／コメントRSS（Instagram・Threads）／詳細（`sns_detail`） | なし（公開分）／`COMMENTS_RSS_TOKEN`／Google IDトークン・共有リンク | 新着コメント数・反応の増減をまとめる要約アクション追加を推奨。公開のフォロワー数はそのまま使える |
@@ -269,7 +289,7 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 3. v1: statusboard-gas新規作成＋予定・天気・健康。
    calendar-gas／weather-gas／health-gasへの要約アクション追加を含む。
    トークンのKeychain保存まで通す。
-4. v2: 資産・タスク・reader未読・gmail未読・social反応・ai未読返信を追加。
+4. v2: 資産・タスク・SNS未読バッジ（reader）・gmail未読・social反応・ai未読返信を追加。
    よく開くWebアプリへのタップ遷移を欄ごとに分ける。
    tasks-gasは既存API、他は各GASへの要約アクション追加を含む。
 5. v3: アラームと、Gemini／Dot／Museへの導線（置き方と
