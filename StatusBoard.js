@@ -293,7 +293,6 @@ function resolveDisplayData(fetched, cached) {
 
 function apiUrl(token, now = Date.now()) {
   return `${API_URL}?token=${encodeURIComponent(token)}&t=${now}`;
-}?token=${encodeURIComponent(token)}`;
 }
 
 function addText(parent, text, size, color, weight) {
