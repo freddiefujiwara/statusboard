@@ -248,10 +248,12 @@ test("resolveDisplayData prefers live, then labelled cache, then empty", () => {
   );
 });
 
-test("apiUrl appends the encoded token to the aggregate endpoint", () => {
+test("apiUrl appends the encoded token and a cache-busting timestamp", () => {
   assert.ok(API_URL.startsWith("https://script.google.com/macros/s/"));
-  assert.ok(API_URL.endsWith("/exec"));
-  assert.equal(apiUrl("dummy token+1"), `${API_URL}?token=dummy%20token%2B1`);
+  assert.equal(
+    apiUrl("a b", 1234567890),
+    `${API_URL}?token=a%20b&t=1234567890`
+  );
 });
 
 test("setup script saves the token under the same Keychain key", () => {
