@@ -61,7 +61,7 @@ test("headerText formats weekday and day of month", () => {
 });
 
 test("weatherLine shows icon, min/max temperature and rain chance", () => {
-  assert.equal(weatherLine(DUMMY), "☁️ 5°/12° 降水20%");
+  assert.equal(weatherLine(DUMMY), "☁️ 5°/12° 20%");
 });
 
 test("weatherLine reads — for a null section and missing fields", () => {
@@ -71,7 +71,7 @@ test("weatherLine reads — for a null section and missing fields", () => {
   // Partial data keeps the line, with — in place of missing fields.
   assert.equal(
     weatherLine({ weather: { icon: "☀️", tempMin: null, tempMax: 10, precipChance: null } }),
-    "☀️ —/10° 降水—"
+    "☀️ —/10° —"
   );
   // Summary alone is shown as-is.
   assert.equal(weatherLine({ weather: { summary: "くもり" } }), "くもり");
@@ -86,10 +86,10 @@ test("rightTopCells builds a 2x2 grid with per-cell tap targets", () => {
   assert.deepEqual(rightTopCells(DUMMY), [
     [
       { text: "資産 -0.2%", url: "https://freddiefujiwara.com/asset" },
-      { text: "フォロワー -3", url: "https://freddiefujiwara.com/social" },
+      { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
     ],
     [
-      { text: "反応", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
+      { text: "フォロワー -3", url: "https://freddiefujiwara.com/social" },
       { text: "睡眠 6.0h", url: "x-apple-health://" },
     ],
   ]);
@@ -99,11 +99,11 @@ test("rightTopCells builds a 2x2 grid with per-cell tap targets", () => {
 test("rightTopCells reads — for null sections", () => {
   assert.deepEqual(
     rightTopCells(EMPTY_DATA).flat().map((c) => c.text),
-    ["資産 —", "フォロワー —", "反応", "睡眠 —"]
+    ["資産 —", "", "フォロワー —", "睡眠 —"]
   );
   assert.deepEqual(
     rightTopCells(null).flat().map((c) => c.text),
-    ["資産 —", "フォロワー —", "反応", "睡眠 —"]
+    ["資産 —", "", "フォロワー —", "睡眠 —"]
   );
 });
 
@@ -134,15 +134,15 @@ test("snsBadgeText shows unread SNS notifications, hidden at 0 or when unknown",
   assert.equal(BADGE.color, "#ff3b30");
 });
 
-test("the reactions count is the badge, with no duplicate value line", () => {
+test("the reactions count is the badge only, with no label or value line", () => {
   const cells = rightTopCells(DUMMY).flat();
   const withBadge = cells.filter((c) => c.badge);
   assert.deepEqual(withBadge, [
-    { text: "反応", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
+    { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
   ]);
   // The badge follows social.reactions, not reader.snsUnread.
   const other = { ...DUMMY, reader: { unread: 42, snsUnread: 9 } };
-  assert.deepEqual(rightTopCells(other)[1][0].badge, { text: "5", muted: false });
+  assert.deepEqual(rightTopCells(other)[0][1].badge, { text: "5", muted: false });
 });
 
 test("reactionBadge is red when positive, grey 0 / — otherwise", () => {

@@ -9,11 +9,11 @@
 //     starting at or after now, nearest first, four lines),
 //     tapping through to Google Calendar.
 //   Medium right top = 2x2 grid, each cell taps through to its app:
-//     asset delta -> /asset    followers delta -> /social
-//     reactions   -> /reader   sleep           -> Health app
-//     The reactions cell shows its count only as a badge at its
-//     top right, like an app icon badge (owner's choice
-//     2026-12-19, so the number is not shown twice): red when
+//     asset delta -> /asset    reactions       -> /reader
+//     followers delta -> /social  sleep        -> Health app
+//     The reactions cell has no label and shows its count only
+//     as a badge at its top right, like an app icon badge
+//     (owner's choice 2026-12-19): red when
 //     there are reactions, grey "0" at zero, grey "—" when
 //     unknown. Unread SNS notifications (reader.snsUnread) are
 //     no longer badged here; the small widget still appends them.
@@ -157,7 +157,7 @@ function weatherLine(data) {
   const icon = typeof w.icon === "string" && w.icon !== "" ? w.icon : "—";
   const min = isNum(w.tempMin) ? `${Math.round(w.tempMin)}°` : "—";
   const max = isNum(w.tempMax) ? `${Math.round(w.tempMax)}°` : "—";
-  const precip = hasPrecip ? `降水${Math.round(w.precipChance)}%` : "降水—";
+  const precip = hasPrecip ? `${Math.round(w.precipChance)}%` : "—";
   return `${icon} ${min}/${max} ${precip}`;
 }
 
@@ -233,8 +233,8 @@ function reactionBadge(data) {
 // The 2x2 grid at the top right of the medium widget.
 // Returns two rows of two cells; each cell is { text, url } and
 // tapping the cell opens url. Null sections read "—". The
-// reactions cell has no value line: its count is the `badge`
-// ({ text, muted }) at the cell's top right.
+// reactions cell has no label or value line: its count is the
+// `badge` ({ text, muted }) at the cell's top right.
 function rightTopCells(data) {
   const asset = section(data, "asset");
   const social = section(data, "social");
@@ -246,15 +246,15 @@ function rightTopCells(data) {
         url: "https://freddiefujiwara.com/asset",
       },
       {
-        text: `フォロワー ${formatSignedCount(social && social.followersDelta)}`,
-        url: "https://freddiefujiwara.com/social",
+        text: "",
+        url: "https://freddiefujiwara.com/reader",
+        badge: reactionBadge(data),
       },
     ],
     [
       {
-        text: "反応",
-        url: "https://freddiefujiwara.com/reader",
-        badge: reactionBadge(data),
+        text: `フォロワー ${formatSignedCount(social && social.followersDelta)}`,
+        url: "https://freddiefujiwara.com/social",
       },
       {
         text: `睡眠 ${formatSleep(health && health.sleepMinutes)}`,
@@ -443,11 +443,11 @@ function buildMedium(data, now, label) {
       const split = cell.text.indexOf(" ");
       const label = split < 0 ? cell.text : cell.text.slice(0, split);
       if (cell.badge) {
-        // Label on the left, badge pushed to the cell's top right.
+        // Badge only (no label), pushed to the cell's top right.
         const labelRow = stack.addStack();
         labelRow.layoutHorizontally();
         labelRow.centerAlignContent();
-        addText(labelRow, label, FONT.cellLabel, "#64d2ff");
+        if (label) addText(labelRow, label, FONT.cellLabel, "#64d2ff");
         labelRow.addSpacer();
         addBadge(labelRow, cell.badge);
       } else {
