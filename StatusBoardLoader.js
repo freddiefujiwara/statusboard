@@ -9,14 +9,15 @@
 // file, and executes that downloaded code. Merging a pull request is
 // therefore the deploy step. If the download fails, the cached copy
 // from the last successful run is executed instead; if there is no
-// cache yet, an error widget is shown.
+// cache yet, an error widget is shown. A timestamp query is
+// appended so a CDN cache cannot serve a stale copy.
 
 const SOURCE_URL =
   "https://raw.githubusercontent.com/freddiefujiwara/statusboard/main/StatusBoard.js";
 const CACHE_NAME = "StatusBoardCached";
 
 async function fetchLatest() {
-  const req = new Request(SOURCE_URL);
+  const req = new Request(`${SOURCE_URL}?t=${Date.now()}`);
   req.timeoutInterval = 5;
   const code = await req.loadString();
   if (!code || !code.includes("StatusBoard")) {

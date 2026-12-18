@@ -291,8 +291,9 @@ function resolveDisplayData(fetched, cached) {
   return { data: EMPTY_DATA, source: "empty", label: "未取得" };
 }
 
-function apiUrl(token) {
-  return `${API_URL}?token=${encodeURIComponent(token)}`;
+function apiUrl(token, now = Date.now()) {
+  return `${API_URL}?token=${encodeURIComponent(token)}&t=${now}`;
+}?token=${encodeURIComponent(token)}`;
 }
 
 function addText(parent, text, size, color, weight) {

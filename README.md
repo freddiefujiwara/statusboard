@@ -36,6 +36,14 @@ reads "—" in place; empty-but-valid events read 予定なし.
 - If the download fails (for example, offline), the loader runs the
   cached copy from the last successful run instead. If there is no
   cache yet, it shows an error widget.
+- Both downloads (the loader fetching `StatusBoard.js`, and the
+  widget fetching the aggregate API) append a timestamp query
+  (`?t=<milliseconds>`) so a CDN or HTTP cache cannot serve a stale
+  copy after a merge.
+- The loader itself lives on the iPhone, so merging a change to
+  `StatusBoardLoader.js` does not update the device copy. Replace
+  `StatusBoardLoader.js` in the Scriptable folder in iCloud Drive
+  with the new version from this repository once, by hand.
 - `StatusBoardSetup.js` is a one-time setup script that saves the
   statusboard-gas token into the Scriptable Keychain (see Setup).
   It is not downloaded by the loader; place it on the iPhone once,
