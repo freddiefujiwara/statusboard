@@ -6,15 +6,17 @@
 //   Medium left top    = date / weather icon / min-max temp / rain
 //     chance, tapping through to the Yahoo! Weather app.
 //   Medium left bottom = upcoming events (today + tomorrow,
-//     starting at or after now, nearest first, two lines),
+//     starting at or after now, nearest first, four lines),
 //     tapping through to Google Calendar.
 //   Medium right top = 2x2 grid, each cell taps through to its app:
 //     asset delta -> /asset    followers delta -> /social
 //     reactions   -> /reader   sleep           -> Health app
-//     The reactions cell carries a red count badge at its top
-//     right with the unread SNS notifications (reader.snsUnread:
-//     X / Instagram comments and DMs / Threads replies), like an
-//     app icon badge; hidden at 0 or when unknown.
+//     The reactions cell shows its count only as a badge at its
+//     top right, like an app icon badge (owner's choice
+//     2026-12-19, so the number is not shown twice): red when
+//     there are reactions, grey "0" at zero, grey "—" when
+//     unknown. Unread SNS notifications (reader.snsUnread) are
+//     no longer badged here; the small widget still appends them.
 //   Medium right bottom = Gemini / Dot / Claude duet icons only
 //     (no names); each icon opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
@@ -92,7 +94,7 @@ const FONT = {
   eventsHeading: 14,
   eventLine: 12.5,
   cellLabel: 13,
-  cellValue: 22,
+  cellValue: 26,
   appIcon: 40,
   smallDate: 14,
   smallWeather: 26,
@@ -166,7 +168,7 @@ function weatherLine(data) {
 // (fetch/source failure) reads "—"; an empty-but-valid section
 // reads 予定なし. `events` is { today: [{start, title}], tomorrow:
 // [...] } with ISO start times (the statusboard-gas shape).
-function eventLines(events, now, limit = 2) {
+function eventLines(events, now, limit = 4) {
   if (!events || (!Array.isArray(events.today) && !Array.isArray(events.tomorrow))) {
     return ["—"];
   }
@@ -216,10 +218,23 @@ function snsBadgeText(data) {
   return count > 99 ? "99+" : String(count);
 }
 
+// The badge on the reactions cell: the reaction count itself.
+// Red when positive; grey "0" at zero and grey "—" when the
+// count is unknown, so the cell never looks empty by accident.
+// Counts above 99 read "99+" so the circle stays small.
+function reactionBadge(data) {
+  const social = section(data, "social");
+  if (!social || !isNum(social.reactions)) return { text: "—", muted: true };
+  const count = Math.round(social.reactions);
+  if (count <= 0) return { text: "0", muted: true };
+  return { text: count > 99 ? "99+" : String(count), muted: false };
+}
+
 // The 2x2 grid at the top right of the medium widget.
 // Returns two rows of two cells; each cell is { text, url } and
 // tapping the cell opens url. Null sections read "—". The
-// reactions cell also has `badge` (text, or null when hidden).
+// reactions cell has no value line: its count is the `badge`
+// ({ text, muted }) at the cell's top right.
 function rightTopCells(data) {
   const asset = section(data, "asset");
   const social = section(data, "social");
@@ -237,9 +252,9 @@ function rightTopCells(data) {
     ],
     [
       {
-        text: reactionText(data),
+        text: "反応",
         url: "https://freddiefujiwara.com/reader",
-        badge: snsBadgeText(data),
+        badge: reactionBadge(data),
       },
       {
         text: `睡眠 ${formatSleep(health && health.sleepMinutes)}`,
@@ -345,13 +360,19 @@ function addText(parent, text, size, color, weight) {
 
 // Badge look: a red filled circle with the count in white, like an
 // iOS app icon badge.
-const BADGE = { color: "#ff3b30", textColor: "#ffffff", size: 20, font: 12 };
+const BADGE = {
+  color: "#ff3b30", mutedColor: "#636366", textColor: "#ffffff",
+  size: 22, font: 13,
+};
 
 // Draw the badge into `parent` (a horizontal stack). A wider pill
 // for two or more characters so "12" and "99+" still fit.
-function addBadge(parent, text) {
+function addBadge(parent, badgeInfo) {
+  const text = typeof badgeInfo === "string" ? badgeInfo : badgeInfo.text;
   const badge = parent.addStack();
-  badge.backgroundColor = new Color(BADGE.color);
+  badge.backgroundColor = new Color(
+    badgeInfo && badgeInfo.muted ? BADGE.mutedColor : BADGE.color
+  );
   badge.cornerRadius = BADGE.size / 2;
   const width = text.length <= 1 ? BADGE.size : BADGE.size + (text.length - 1) * 7;
   badge.size = new Size(width, BADGE.size);
@@ -420,21 +441,24 @@ function buildMedium(data, now, label) {
       // Label over value, so the value can be much larger
       // than a single "label value" line would allow.
       const split = cell.text.indexOf(" ");
+      const label = split < 0 ? cell.text : cell.text.slice(0, split);
       if (cell.badge) {
         // Label on the left, badge pushed to the cell's top right.
         const labelRow = stack.addStack();
         labelRow.layoutHorizontally();
         labelRow.centerAlignContent();
-        addText(labelRow, cell.text.slice(0, split), FONT.cellLabel, "#64d2ff");
+        addText(labelRow, label, FONT.cellLabel, "#64d2ff");
         labelRow.addSpacer();
         addBadge(labelRow, cell.badge);
       } else {
-        addText(stack, cell.text.slice(0, split), FONT.cellLabel, "#64d2ff");
+        addText(stack, label, FONT.cellLabel, "#64d2ff");
       }
-      stack.addSpacer(2);
-      addText(stack, cell.text.slice(split + 1), FONT.cellValue, "#64d2ff", "medium");
+      if (split >= 0) {
+        stack.addSpacer(2);
+        addText(stack, cell.text.slice(split + 1), FONT.cellValue, "#64d2ff", "medium");
+      }
     });
-    rightTop.addSpacer(12);
+    rightTop.addSpacer(8);
   }
 
   right.addSpacer(2);
@@ -525,7 +549,7 @@ if (typeof module !== "undefined" && module.exports) {
     API_URL, KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
     APP_LINKS, FONT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-    smallLine, reactionText, snsBadgeText, BADGE, formatSignedPercent, formatSignedCount,
+    smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, formatSignedPercent, formatSignedCount,
     formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
   };
