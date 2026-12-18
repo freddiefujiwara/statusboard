@@ -82,15 +82,21 @@ reads "—" in place; empty-but-valid events read 予定なし.
 
 ## Tests
 
-The pure logic of the widget (date formatting, tappable grid cells,
-value formatting, cache/fallback choice) is tested with Node's
-built-in test runner. No dependencies are needed:
+All three source files (`StatusBoard.js`, `StatusBoardLoader.js`,
+`StatusBoardSetup.js`) are tested with Node's built-in test runner.
+The pure logic is tested directly; drawing, the
+Keychain/Request/FileManager shell, the loader and the setup script
+run against Scriptable API mocks, so line coverage is measured over
+every source file. No dependencies are needed:
 
 ```sh
 npm test
 # or directly:
-node --test tests/statusboard.test.mjs
+node --experimental-test-coverage --test tests/statusboard.test.mjs
 ```
+
+`npm test` prints the coverage table (line / branch / function
+percentages and uncovered lines) after the test results.
 
 ## Notes
 

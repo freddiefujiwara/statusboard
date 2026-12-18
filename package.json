@@ -1,8 +1,1 @@
-{
-  "name": "statusboard",
-  "private": true,
-  "description": "StatusBoard — a Scriptable home-screen widget",
-  "scripts": {
-    "test": "node --test tests/statusboard.test.mjs"
-  }
-}
+{"description":"StatusBoard — a Scriptable home-screen widget","name":"statusboard","private":true,"scripts":{"test":"node --experimental-test-coverage --test tests/statusboard.test.mjs"}}

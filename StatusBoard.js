@@ -33,8 +33,9 @@
 // with no cache every item reads "—". A null section (source not
 // wired up yet, or that source failed) also reads "—".
 // Pure logic (formatting, fallback choice) is exported for Node
-// tests; Keychain/Request/FileManager/drawing only run inside
-// Scriptable.
+// tests. Drawing and the Keychain/Request/FileManager shell are
+// exported too and tested in Node with Scriptable API mocks;
+// on the device they run inside Scriptable.
 
 const API_URL =
   "https://script.google.com/macros/s/AKfycbyngGfs0vCjwhU-v6EALKaU-HAoQA4CQl5EzwGyXS-fd_sMKpwPj-XtRmyfCHJldHwYfQ/exec";
@@ -346,7 +347,7 @@ function nextRefreshDate(now) {
       if (slot > now) return slot;
     }
   }
-  return new Date(now.getTime() + 15 * 60 * 1000);
+  // Unreachable: tomorrow's 06:00 slot is always in the future.
 }
 
 function apiUrl(token, now = Date.now()) {
@@ -558,6 +559,8 @@ if (typeof module !== "undefined" && module.exports) {
     smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, formatSignedPercent, formatSignedCount,
     formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
+    addText, addBadge, headerLine, buildMedium, buildSmall,
+    cachePath, readCache, writeCache, readToken, loadDisplayData,
   };
 }
 

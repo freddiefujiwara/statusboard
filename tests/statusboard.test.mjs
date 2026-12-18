@@ -6,6 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const {
@@ -15,6 +17,8 @@ const {
   smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, FONT, formatSignedPercent, formatSignedCount,
   formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
+  addText, addBadge, headerLine, buildMedium, buildSmall,
+  cachePath, readCache, writeCache, readToken, loadDisplayData,
 } =
   require("../StatusBoard.js");
 
@@ -331,4 +335,499 @@ test("nextRefreshDate aims at the next 06:00/12:30/20:30 JST slot", () => {
   assert.equal(iso(nextRefreshDate(new Date("2030-01-02T10:00:00+09:00"))), "2030-01-02T03:30:00.000Z");
   // 21:00 JST -> next day 06:00 JST
   assert.equal(iso(nextRefreshDate(new Date("2030-01-02T21:00:00+09:00"))), "2030-01-02T21:00:00.000Z");
+});
+
+// ------------------------------------------------------------------
+// Scriptable API mocks. Drawing, the Keychain/Request/FileManager
+// shell, the loader and the setup script are executed in Node with
+// these mocks so every source line is covered; on the device the
+// same code runs against the real Scriptable APIs. All values are
+// dummy data.
+
+class MockStack {
+  constructor() {
+    this.children = [];
+    this.texts = [];
+    this.spacers = [];
+  }
+  addStack() {
+    const stack = new MockStack();
+    this.children.push(stack);
+    return stack;
+  }
+  addText(text) {
+    const entry = { text };
+    this.texts.push(entry);
+    return entry;
+  }
+  addSpacer(size) {
+    this.spacers.push(size);
+  }
+  layoutHorizontally() { this.layout = "horizontal"; }
+  layoutVertically() { this.layout = "vertical"; }
+  centerAlignContent() { this.centered = true; }
+  setPadding(...args) { this.padding = args; }
+  async presentMedium() { this.presented = true; }
+}
+
+class MockColor {
+  constructor(value) { this.value = value; }
+  static white() { return new MockColor("#ffffff"); }
+}
+
+class MockSize {
+  constructor(width, height) { this.width = width; this.height = height; }
+}
+
+const MockFont = {
+  systemFont: (size) => ({ kind: "system", size }),
+  lightSystemFont: (size) => ({ kind: "light", size }),
+  mediumSystemFont: (size) => ({ kind: "medium", size }),
+  boldSystemFont: (size) => ({ kind: "bold", size }),
+};
+
+function installDrawingMocks() {
+  globalThis.ListWidget = MockStack;
+  globalThis.Color = MockColor;
+  globalThis.Font = MockFont;
+  globalThis.Size = MockSize;
+}
+
+function collectTexts(stack, out = []) {
+  for (const entry of stack.texts) out.push(entry.text);
+  for (const child of stack.children) collectTexts(child, out);
+  return out;
+}
+
+test("buildMedium draws weather, five events, icon cells, badge and app row", () => {
+  installDrawingMocks();
+  const now = new Date("2030-01-01T09:00:00+09:00");
+  const data = {
+    ...DUMMY,
+    events: {
+      today: [10, 11, 12, 13, 14, 15].map((h) => ({
+        start: `2030-01-01T${h}:00:00+09:00`, title: `予定${h}`,
+      })),
+      tomorrow: [],
+    },
+  };
+  const widget = buildMedium(data, now, "");
+  const texts = collectTexts(widget);
+  assert.ok(texts.includes("☁️ 5°/12° 20%"));
+  assert.ok(!texts.includes("予定"), "no events heading");
+  for (const h of [10, 11, 12, 13, 14]) {
+    assert.ok(texts.some((t) => t.includes(`予定${h}`)), `event ${h} shown`);
+  }
+  assert.ok(!texts.some((t) => t.includes("予定15")), "sixth event dropped");
+  for (const expected of ["📈", "-0.2%", "👥", "-3", "🌙", "6.0h", "5", "✦", "●", "✳"]) {
+    assert.ok(texts.includes(expected), `${expected} shown`);
+  }
+  assert.equal(widget.url, CALENDAR_URL);
+  assert.ok(widget.refreshAfterDate instanceof Date);
+});
+
+test("buildMedium with empty data and a cache label still draws", () => {
+  installDrawingMocks();
+  const now = new Date("2030-01-01T09:00:00+09:00");
+  const widget = buildMedium(EMPTY_DATA, now, "1/1 8:00時点");
+  const texts = collectTexts(widget);
+  assert.ok(texts[0].includes("1/1 8:00時点"));
+  assert.ok(texts.includes("—"));
+  assert.ok(texts.includes("📈"));
+  // Muted badge for an unknown reaction count.
+  assert.ok(texts.includes("—"));
+});
+
+test("buildSmall draws date, weather and the numbers line", () => {
+  installDrawingMocks();
+  const now = new Date("2030-01-01T09:00:00+09:00");
+  const widget = buildSmall(DUMMY, now, "");
+  const texts = collectTexts(widget);
+  assert.ok(texts.includes("☁️ 5°/12° 20%"));
+  assert.ok(texts.some((t) => t.startsWith("📈 -0.2%")));
+  assert.equal(widget.url, WEATHER_URL);
+  const labelled = buildSmall(EMPTY_DATA, now, "未取得");
+  assert.ok(collectTexts(labelled)[0].includes("未取得"));
+});
+
+test("addText applies weight, colour and single-line limits", () => {
+  installDrawingMocks();
+  const parent = new MockStack();
+  const light = addText(parent, "a", 10, "#ffffff", "light");
+  const medium = addText(parent, "b", 10, "#ffffff", "medium");
+  const plain = addText(parent, "c", 10, "#ffffff");
+  assert.equal(light.font.kind, "light");
+  assert.equal(medium.font.kind, "medium");
+  assert.equal(plain.font.kind, "system");
+  assert.equal(plain.textColor.value, "#ffffff");
+  assert.equal(plain.lineLimit, 1);
+  assert.equal(plain.minimumScaleFactor, 0.7);
+});
+
+test("addBadge sizes the pill to the text and greys muted badges", () => {
+  installDrawingMocks();
+  const parent = new MockStack();
+  const red = addBadge(parent, { text: "5", muted: false });
+  assert.equal(red.backgroundColor.value, BADGE.color);
+  assert.equal(red.size.width, BADGE.size);
+  const grey = addBadge(parent, { text: "99+", muted: true });
+  assert.equal(grey.backgroundColor.value, BADGE.mutedColor);
+  assert.ok(grey.size.width > BADGE.size);
+  const fromString = addBadge(parent, "12");
+  assert.equal(fromString.backgroundColor.value, BADGE.color);
+  assert.ok(fromString.size.width > BADGE.size);
+});
+
+test("headerLine appends the label only when present", () => {
+  const now = new Date(2026, 11, 17);
+  assert.equal(headerLine(now, ""), "THU 17");
+  assert.equal(headerLine(now, "未取得"), "THU 17 ・ 未取得");
+});
+
+test("pure logic branch edges", () => {
+  // Non-object sections and empty weather fields.
+  assert.equal(weatherLine({ weather: "x" }), "—");
+  assert.equal(weatherLine({ weather: { summary: "" } }), "—");
+  assert.equal(weatherLine({ weather: { icon: "", tempMin: 1, tempMax: 2, precipChance: 3 } }), "— 1°/2° 3%");
+  // Invalid event starts and missing titles.
+  const now = new Date("2030-01-01T09:00:00+09:00");
+  assert.deepEqual(
+    eventLines({ today: [{ start: "junk", title: "x" }, { start: "2030-01-01T10:00:00+09:00" }, null], tomorrow: null }, now),
+    ["10:00 "]
+  );
+  assert.deepEqual(eventLines({ today: null, tomorrow: [] }, now), ["予定なし"]);
+  // Explicit limit.
+  const many = {
+    today: [10, 11, 12].map((h) => ({ start: `2030-01-01T${h}:00:00+09:00`, title: "x" })),
+    tomorrow: [],
+  };
+  assert.equal(eventLines(many, now, 2).length, 2);
+  // Cache without a timestamp falls back to a generic label.
+  const noTime = { ...DUMMY, generatedAt: "junk" };
+  assert.equal(resolveDisplayData(null, noTime).label, "キャッシュ表示");
+  assert.equal(generatedAtLabel({ generatedAt: "junk" }), null);
+  assert.equal(parseCachedPayload(42), null);
+  assert.equal(isValidPayload({ ok: true }), true);
+  // apiUrl default timestamp.
+  assert.ok(apiUrl("dummy").includes("token=dummy&t="));
+});
+
+// --- Keychain / FileManager / Request shell, via globals. ---
+
+function mockFileManager({ exists = false, content = "", readThrows = false, writeThrows = false } = {}) {
+  const fm = {
+    written: null,
+    cacheDirectory: () => "/cache",
+    joinPath: (a, b) => `${a}/${b}`,
+    fileExists: () => exists,
+    readString: () => {
+      if (readThrows) throw new Error("read failed");
+      return content;
+    },
+    writeString: (path, text) => {
+      if (writeThrows) throw new Error("write failed");
+      fm.written = { path, text };
+    },
+  };
+  return fm;
+}
+
+test("cachePath joins the cache directory and file name", () => {
+  assert.equal(cachePath(mockFileManager()), "/cache/statusboard-last.json");
+});
+
+test("readCache returns the parsed payload, or null on any problem", async () => {
+  globalThis.FileManager = { local: () => mockFileManager({ exists: true, content: JSON.stringify(DUMMY) }) };
+  assert.deepEqual(await readCache(), DUMMY);
+  globalThis.FileManager = { local: () => mockFileManager({ exists: false }) };
+  assert.equal(await readCache(), null);
+  globalThis.FileManager = { local: () => mockFileManager({ exists: true, content: "{junk" }) };
+  assert.equal(await readCache(), null);
+  globalThis.FileManager = { local: () => mockFileManager({ exists: true, readThrows: true }) };
+  assert.equal(await readCache(), null);
+  globalThis.FileManager = { local: () => { throw new Error("no fm"); } };
+  assert.equal(await readCache(), null);
+});
+
+test("writeCache stores JSON and swallows write failures", () => {
+  const fm = mockFileManager();
+  globalThis.FileManager = { local: () => fm };
+  writeCache(DUMMY);
+  assert.equal(fm.written.path, "/cache/statusboard-last.json");
+  assert.deepEqual(JSON.parse(fm.written.text), DUMMY);
+  globalThis.FileManager = { local: () => mockFileManager({ writeThrows: true }) };
+  writeCache(DUMMY); // must not throw
+});
+
+test("readToken trims, and returns null when missing or broken", () => {
+  globalThis.Keychain = { contains: () => true, get: () => "  dummy-token  " };
+  assert.equal(readToken(), "dummy-token");
+  globalThis.Keychain = { contains: () => false, get: () => "x" };
+  assert.equal(readToken(), null);
+  globalThis.Keychain = { contains: () => true, get: () => "   " };
+  assert.equal(readToken(), null);
+  globalThis.Keychain = { contains: () => true, get: () => 42 };
+  assert.equal(readToken(), null);
+  globalThis.Keychain = { contains: () => { throw new Error("locked"); } };
+  assert.equal(readToken(), null);
+});
+
+test("loadDisplayData prefers live data and caches it", async () => {
+  const fm = mockFileManager({ exists: true, content: JSON.stringify({ ...DUMMY, generatedAt: "2030-01-01T07:00:00+09:00" }) });
+  globalThis.FileManager = { local: () => fm };
+  globalThis.Keychain = { contains: () => true, get: () => "dummy-token" };
+  globalThis.Request = class {
+    constructor(url) { this.url = url; }
+    async loadJSON() { return DUMMY; }
+  };
+  const display = await loadDisplayData();
+  assert.equal(display.source, "live");
+  assert.deepEqual(JSON.parse(fm.written.text), DUMMY);
+});
+
+test("loadDisplayData falls back to cache without a token or on failure", async () => {
+  const cached = { ...DUMMY, generatedAt: "2030-01-01T07:00:00+09:00" };
+  globalThis.FileManager = { local: () => mockFileManager({ exists: true, content: JSON.stringify(cached) }) };
+  globalThis.Keychain = { contains: () => false, get: () => null };
+  assert.equal((await loadDisplayData()).source, "cache");
+
+  globalThis.Keychain = { contains: () => true, get: () => "dummy-token" };
+  globalThis.Request = class { async loadJSON() { throw new Error("offline"); } };
+  assert.equal((await loadDisplayData()).source, "cache");
+
+  globalThis.Request = class { async loadJSON() { return { ok: false }; } };
+  assert.equal((await loadDisplayData()).source, "cache");
+});
+
+test("loadDisplayData with no token and no cache is empty", async () => {
+  globalThis.FileManager = { local: () => mockFileManager({ exists: false }) };
+  globalThis.Keychain = { contains: () => false, get: () => null };
+  const display = await loadDisplayData();
+  assert.equal(display.source, "empty");
+  assert.equal(display.label, "未取得");
+});
+
+// --- The Scriptable entry point (config/Script globals present). ---
+
+async function runWidgetEntry({ family, runsInWidget, token, fetched, cacheContent }) {
+  installDrawingMocks();
+  const fm = mockFileManager({
+    exists: cacheContent !== null,
+    content: cacheContent || "",
+  });
+  globalThis.FileManager = { local: () => fm };
+  globalThis.Keychain = {
+    contains: () => token !== null,
+    get: () => token,
+  };
+  globalThis.Request = class {
+    constructor(url) { this.url = url; }
+    async loadJSON() {
+      if (fetched instanceof Error) throw fetched;
+      return fetched;
+    }
+  };
+  const seen = { widget: null, completed: false };
+  globalThis.config = { widgetFamily: family, runsInWidget };
+  globalThis.Script = {
+    setWidget: (w) => { seen.widget = w; },
+    complete: () => { seen.completed = true; },
+  };
+  const path = require.resolve("../StatusBoard.js");
+  delete require.cache[path];
+  try {
+    require("../StatusBoard.js");
+    // Let the entry-point IIFE settle.
+    for (let i = 0; i < 10 && !seen.completed; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  } finally {
+    delete globalThis.config;
+    delete globalThis.Script;
+    delete require.cache[path];
+  }
+  return seen;
+}
+
+test("entry point sets a small widget from live data", async () => {
+  const seen = await runWidgetEntry({
+    family: "small", runsInWidget: true, token: "dummy-token",
+    fetched: DUMMY, cacheContent: null,
+  });
+  assert.ok(seen.widget);
+  assert.equal(seen.completed, true);
+});
+
+test("entry point sets a medium widget from cache without a token", async () => {
+  const seen = await runWidgetEntry({
+    family: "medium", runsInWidget: true, token: null,
+    fetched: null, cacheContent: JSON.stringify(DUMMY),
+  });
+  assert.ok(seen.widget);
+  assert.equal(seen.completed, true);
+});
+
+test("entry point presents medium in the app when fetch fails", async () => {
+  const seen = await runWidgetEntry({
+    family: "medium", runsInWidget: false, token: "dummy-token",
+    fetched: new Error("offline"), cacheContent: null,
+  });
+  assert.equal(seen.widget, null);
+  assert.equal(seen.completed, true);
+});
+
+// --- Loader and setup scripts, executed with mocks via vm. ---
+
+function runScriptableFile(relativePath, sandbox) {
+  const url = new URL(relativePath, import.meta.url);
+  const code = readFileSync(url, "utf8");
+  // Top-level await: wrap in an async function, as Scriptable does.
+  const wrapped = `(async () => {\n${code}\n})()`;
+  return vm.runInNewContext(wrapped, sandbox, {
+    filename: fileURLToPath(url),
+  });
+}
+
+function loaderSandbox({ loadString, cacheExists, downloaded, runsInWidget }) {
+  const seen = { imported: null, widget: null, completed: false, written: null, downloadedPath: null };
+  const fm = {
+    documentsDirectory: () => "/docs",
+    joinPath: (a, b) => `${a}/${b}`,
+    writeString: (path, text) => { seen.written = { path, text }; },
+    fileExists: () => cacheExists,
+    isFileDownloaded: () => downloaded,
+    downloadFileFromiCloud: async (path) => { seen.downloadedPath = path; },
+  };
+  const sandbox = {
+    console,
+    Request: class {
+      constructor(url) { this.url = url; }
+      async loadString() { return loadString(this); }
+    },
+    FileManager: { iCloud: () => fm },
+    ListWidget: MockStack,
+    Color: MockColor,
+    Font: MockFont,
+    Size: MockSize,
+    config: { runsInWidget },
+    Script: {
+      setWidget: (w) => { seen.widget = w; },
+      complete: () => { seen.completed = true; },
+    },
+    importModule: (name) => { seen.imported = name; },
+  };
+  return { sandbox, seen };
+}
+
+test("loader downloads, caches and imports the latest code", async () => {
+  const { sandbox, seen } = loaderSandbox({
+    loadString: () => "// StatusBoard dummy code",
+    cacheExists: false, downloaded: true, runsInWidget: true,
+  });
+  await runScriptableFile("../StatusBoardLoader.js", sandbox);
+  assert.equal(seen.imported, "StatusBoardCached");
+  assert.equal(seen.written.path, "/docs/StatusBoardCached.js");
+  assert.ok(seen.written.text.includes("StatusBoard"));
+});
+
+test("loader falls back to a not-yet-downloaded cache file", async () => {
+  const { sandbox, seen } = loaderSandbox({
+    loadString: () => { throw new Error("offline"); },
+    cacheExists: true, downloaded: false, runsInWidget: true,
+  });
+  await runScriptableFile("../StatusBoardLoader.js", sandbox);
+  assert.equal(seen.downloadedPath, "/docs/StatusBoardCached.js");
+  assert.equal(seen.imported, "StatusBoardCached");
+});
+
+test("loader falls back to a downloaded cache on unexpected responses", async () => {
+  for (const bad of ["", "no marker here", null]) {
+    const { sandbox, seen } = loaderSandbox({
+      loadString: () => bad,
+      cacheExists: true, downloaded: true, runsInWidget: true,
+    });
+    await runScriptableFile("../StatusBoardLoader.js", sandbox);
+    assert.equal(seen.imported, "StatusBoardCached");
+    assert.equal(seen.downloadedPath, null);
+  }
+});
+
+test("loader shows an error widget when there is no cache", async () => {
+  const inWidget = loaderSandbox({
+    loadString: () => { throw new Error("offline"); },
+    cacheExists: false, downloaded: true, runsInWidget: true,
+  });
+  await runScriptableFile("../StatusBoardLoader.js", inWidget.sandbox);
+  assert.ok(inWidget.seen.widget);
+  assert.equal(inWidget.seen.completed, true);
+  assert.ok(collectTexts(inWidget.seen.widget).includes("StatusBoard"));
+
+  const inApp = loaderSandbox({
+    loadString: () => { throw new Error("offline"); },
+    cacheExists: false, downloaded: true, runsInWidget: false,
+  });
+  await runScriptableFile("../StatusBoardLoader.js", inApp.sandbox);
+  assert.equal(inApp.seen.widget, null);
+  assert.equal(inApp.seen.completed, true);
+});
+
+function setupSandbox({ alreadySet, choices, fieldValue }) {
+  const seen = { alerts: [], saved: null, completed: false };
+  const queue = [...choices];
+  class MockAlert {
+    constructor() {
+      this.actions = [];
+      this.cancelActions = [];
+      seen.alerts.push(this);
+    }
+    addTextField(placeholder) { this.placeholder = placeholder; }
+    addAction(title) { this.actions.push(title); }
+    addCancelAction(title) { this.cancelActions.push(title); }
+    async presentAlert() { return queue.shift(); }
+    textFieldValue() { return fieldValue; }
+  }
+  const sandbox = {
+    console,
+    Alert: MockAlert,
+    Keychain: {
+      contains: () => alreadySet,
+      set: (key, value) => { seen.saved = { key, value }; },
+    },
+    Script: { complete: () => { seen.completed = true; } },
+  };
+  return { sandbox, seen };
+}
+
+test("setup saves a pasted token, trimmed, overwriting the old one", async () => {
+  const { sandbox, seen } = setupSandbox({
+    alreadySet: true, choices: [0, 0], fieldValue: "  dummy-token  ",
+  });
+  await runScriptableFile("../StatusBoardSetup.js", sandbox);
+  assert.deepEqual(seen.saved, { key: "STATUSBOARD_TOKEN", value: "dummy-token" });
+  assert.ok(seen.alerts[0].message.includes("保存済み"));
+  assert.equal(seen.alerts[1].title, "保存しました");
+  assert.equal(seen.completed, true);
+});
+
+test("setup does nothing when cancelled", async () => {
+  const { sandbox, seen } = setupSandbox({
+    alreadySet: false, choices: [-1], fieldValue: "dummy-token",
+  });
+  await runScriptableFile("../StatusBoardSetup.js", sandbox);
+  assert.equal(seen.saved, null);
+  assert.equal(seen.alerts.length, 1);
+  assert.ok(seen.alerts[0].message.includes("貼り付けて"));
+  assert.equal(seen.completed, true);
+});
+
+test("setup refuses an empty token", async () => {
+  for (const fieldValue of ["", "   ", null]) {
+    const { sandbox, seen } = setupSandbox({
+      alreadySet: false, choices: [0, 0], fieldValue,
+    });
+    await runScriptableFile("../StatusBoardSetup.js", sandbox);
+    assert.equal(seen.saved, null);
+    assert.equal(seen.alerts[1].title, "保存しませんでした");
+    assert.equal(seen.completed, true);
+  }
 });
