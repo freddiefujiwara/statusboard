@@ -14,7 +14,7 @@ const {
   headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
   smallLine, reactionText, formatSignedPercent, formatSignedCount,
   formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
-  resolveDisplayData, apiUrl,
+  resolveDisplayData, apiUrl, nextRefreshDate,
 } =
   require("../StatusBoard.js");
 
@@ -268,4 +268,14 @@ test("setup script saves the token under the same Keychain key", () => {
   const widget = readFileSync(new URL("../StatusBoard.js", import.meta.url), "utf8");
   assert.ok(widget.includes("Keychain.get(KEYCHAIN_KEY)"));
   assert.ok(!widget.includes("?token=") || widget.includes("?token=${encodeURIComponent(token)}"));
+});
+
+test("nextRefreshDate aims at the next 06:00/12:30/20:30 JST slot", () => {
+  const iso = (d) => d.toISOString();
+  // 05:00 JST -> same day 06:00 JST
+  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T05:00:00+09:00"))), "2030-01-01T21:00:00.000Z");
+  // 10:00 JST -> 12:30 JST
+  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T10:00:00+09:00"))), "2030-01-02T03:30:00.000Z");
+  // 21:00 JST -> next day 06:00 JST
+  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T21:00:00+09:00"))), "2030-01-02T21:00:00.000Z");
 });

@@ -291,6 +291,25 @@ function resolveDisplayData(fetched, cached) {
   return { data: EMPTY_DATA, source: "empty", label: "未取得" };
 }
 
+// Refresh hopes at the owner's morning/noon/evening rhythm,
+// matching the social perf RSS slots (06:00 / 12:30 / 20:30
+// JST). iOS decides the actual reload timing; refreshAfterDate
+// is only a hint, so the widget may update earlier or later.
+const REFRESH_SLOTS_JST = [[6, 0], [12, 30], [20, 30]];
+function nextRefreshDate(now) {
+  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  for (let day = 0; day <= 1; day++) {
+    for (const [h, m] of REFRESH_SLOTS_JST) {
+      const slotJst = Date.UTC(
+        jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate() + day, h, m
+      );
+      const slot = new Date(slotJst - 9 * 60 * 60 * 1000);
+      if (slot > now) return slot;
+    }
+  }
+  return new Date(now.getTime() + 15 * 60 * 1000);
+}
+
 function apiUrl(token, now = Date.now()) {
   return `${API_URL}?token=${encodeURIComponent(token)}&t=${now}`;
 }
@@ -314,7 +333,7 @@ function buildMedium(data, now, label) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
   w.setPadding(10, 14, 10, 14);
-  w.refreshAfterDate = new Date(now.getTime() + 15 * 60 * 1000);
+  w.refreshAfterDate = nextRefreshDate(now);
 
   w.url = CALENDAR_URL;
   const row = w.addStack();
@@ -352,17 +371,21 @@ function buildMedium(data, now, label) {
     const gridRow = rightTop.addStack();
     gridRow.layoutHorizontally();
     cells.forEach((cell, i) => {
-      if (i > 0) gridRow.addSpacer(8);
+      if (i > 0) gridRow.addSpacer(16);
       const stack = gridRow.addStack();
       stack.layoutVertically();
+      // Fixed column width so the two columns line up and the
+      // label/value pairs do not crowd each other.
+      stack.size = new Size(82, 0);
       stack.url = cell.url;
       // Label over value, so the value can be much larger
       // than a single "label value" line would allow.
       const split = cell.text.indexOf(" ");
       addText(stack, cell.text.slice(0, split), FONT.cellLabel, "#64d2ff");
+      stack.addSpacer(2);
       addText(stack, cell.text.slice(split + 1), FONT.cellValue, "#64d2ff", "medium");
     });
-    rightTop.addSpacer(10);
+    rightTop.addSpacer(12);
   }
 
   right.addSpacer(2);
@@ -385,7 +408,7 @@ function buildSmall(data, now, label) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
   w.setPadding(14, 16, 14, 16);
-  w.refreshAfterDate = new Date(now.getTime() + 15 * 60 * 1000);
+  w.refreshAfterDate = nextRefreshDate(now);
   w.url = WEATHER_URL;
   addText(w, headerLine(now, label), FONT.smallDate, "#aeaeb2", "medium");
   w.addSpacer(4);
@@ -455,7 +478,7 @@ if (typeof module !== "undefined" && module.exports) {
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
     smallLine, reactionText, formatSignedPercent, formatSignedCount,
     formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
-    resolveDisplayData, apiUrl,
+    resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
   };
 }
 
