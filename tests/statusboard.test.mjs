@@ -12,7 +12,7 @@ const {
   API_URL, KEYCHAIN_KEY, EMPTY_DATA,
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
   headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-  smallLine, reactionText, snsBadgeText, BADGE, formatSignedPercent, formatSignedCount,
+  smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, FONT, formatSignedPercent, formatSignedCount,
   formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
 } =
@@ -89,7 +89,7 @@ test("rightTopCells builds a 2x2 grid with per-cell tap targets", () => {
       { text: "フォロワー -3", url: "https://freddiefujiwara.com/social" },
     ],
     [
-      { text: "反応 5", url: "https://freddiefujiwara.com/reader", badge: "5" },
+      { text: "反応", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
       { text: "睡眠 6.0h", url: "x-apple-health://" },
     ],
   ]);
@@ -99,11 +99,11 @@ test("rightTopCells builds a 2x2 grid with per-cell tap targets", () => {
 test("rightTopCells reads — for null sections", () => {
   assert.deepEqual(
     rightTopCells(EMPTY_DATA).flat().map((c) => c.text),
-    ["資産 —", "フォロワー —", "反応 —", "睡眠 —"]
+    ["資産 —", "フォロワー —", "反応", "睡眠 —"]
   );
   assert.deepEqual(
     rightTopCells(null).flat().map((c) => c.text),
-    ["資産 —", "フォロワー —", "反応 —", "睡眠 —"]
+    ["資産 —", "フォロワー —", "反応", "睡眠 —"]
   );
 });
 
@@ -134,14 +134,39 @@ test("snsBadgeText shows unread SNS notifications, hidden at 0 or when unknown",
   assert.equal(BADGE.color, "#ff3b30");
 });
 
-test("the badge sits on the reactions cell, which taps through to /reader", () => {
+test("the reactions count is the badge, with no duplicate value line", () => {
   const cells = rightTopCells(DUMMY).flat();
   const withBadge = cells.filter((c) => c.badge);
   assert.deepEqual(withBadge, [
-    { text: "反応 5", url: "https://freddiefujiwara.com/reader", badge: "5" },
+    { text: "反応", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
   ]);
-  const zero = { ...DUMMY, reader: { unread: 42, snsUnread: 0 } };
-  assert.equal(rightTopCells(zero)[1][0].badge, null);
+  // The badge follows social.reactions, not reader.snsUnread.
+  const other = { ...DUMMY, reader: { unread: 42, snsUnread: 9 } };
+  assert.deepEqual(rightTopCells(other)[1][0].badge, { text: "5", muted: false });
+});
+
+test("reactionBadge is red when positive, grey 0 / — otherwise", () => {
+  assert.deepEqual(reactionBadge(DUMMY), { text: "5", muted: false });
+  assert.deepEqual(reactionBadge({ social: { reactions: 100 } }), { text: "99+", muted: false });
+  assert.deepEqual(reactionBadge({ social: { reactions: 0 } }), { text: "0", muted: true });
+  assert.deepEqual(reactionBadge({ social: { reactions: null } }), { text: "—", muted: true });
+  assert.deepEqual(reactionBadge({ social: null }), { text: "—", muted: true });
+  assert.deepEqual(reactionBadge(EMPTY_DATA), { text: "—", muted: true });
+  assert.deepEqual(reactionBadge(null), { text: "—", muted: true });
+});
+
+test("right-top values are large and events show up to four lines", () => {
+  assert.equal(FONT.cellValue, 26);
+  const now = new Date("2030-01-01T09:00:00+09:00");
+  const events = {
+    today: [10, 11, 12, 13, 14].map((h) => ({
+      start: `2030-01-01T${h}:00:00+09:00`, title: `予定${h}`,
+    })),
+    tomorrow: [],
+  };
+  assert.deepEqual(eventLines(events, now), [
+    "10:00 予定10", "11:00 予定11", "12:00 予定12", "13:00 予定13",
+  ]);
 });
 
 test("smallLine shows asset delta and reactions, plus SNS unread when any", () => {
@@ -194,8 +219,8 @@ test("eventLines shows upcoming today+tomorrow events, nearest first", () => {
       { start: "2030-01-02T09:30:00+09:00", title: "講座" },
     ],
   };
-  // Past events drop out; today's two nearest fill both lines.
-  assert.deepEqual(eventLines(events, now), ["10:00 会議", "15:00 作業"]);
+  // Past events drop out; the rest show nearest first, tomorrow last.
+  assert.deepEqual(eventLines(events, now), ["10:00 会議", "15:00 作業", "明日 9:30 講座"]);
 });
 
 test("eventLines falls through to tomorrow with a 明日 prefix", () => {
