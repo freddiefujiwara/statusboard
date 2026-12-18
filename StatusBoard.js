@@ -6,17 +6,16 @@
 //   Medium left top    = date / weather icon / min-max temp / rain
 //     chance, tapping through to the Yahoo! Weather app.
 //   Medium left bottom = upcoming events (today + tomorrow,
-//     starting at or after now, nearest first, five lines, no
+//     starting at or after now, nearest first, six lines, no
 //     heading so one more line fits), tapping through to
 //     Google Calendar.
 //   Medium right top = 2x2 grid, each cell taps through to its app:
-//     📈 asset delta -> /asset    reactions       -> /reader
-//     👥 followers delta -> /social  🌙 sleep     -> Health app
-//     The asset / followers / sleep cells carry an icon instead
-//     of a text label (owner's choice 2026-12-19) so the numbers
-//     can be as large as the cell allows. The reactions cell has
-//     no label and shows its count only as a badge at its top
-//     right, like an app icon badge: red when there are
+//     asset delta -> /asset       reactions       -> /reader
+//     followers delta -> /social  sleep           -> Health app
+//     No icons or labels at all (owner's choice 2026-12-19):
+//     the numbers alone, as large as the cells allow. The
+//     reactions cell shows its count only as a big badge centred
+//     in the cell, like an app icon badge: red when there are
 //     reactions, grey "0" at zero, grey "—" when unknown. Unread
 //     SNS notifications (reader.snsUnread) are no longer badged
 //     here; the small widget still appends them.
@@ -91,16 +90,16 @@ function appIconLabel(app) {
 // Font sizes. Everything except the individual event lines is
 // as large as the medium widget allows without clipping
 // (owner's request 2026-12-18); event lines stay at 12.5 so
-// long titles still fit. The right-top numbers went 26 -> 30
-// on 2026-12-19 when their text labels became icons; the
-// column width grew with them so values do not shrink back.
+// long titles still fit. The right-top numbers went 30 -> 40
+// on 2026-12-19 when their icons were dropped too, leaving the
+// numbers alone in each cell; the columns widened with them
+// and the badge grew to match, so the right side has no gaps.
 const FONT = {
   date: 16,
   weather: 26,
   eventLine: 12.5,
-  cellIcon: 20,
-  cellValue: 30,
-  appIcon: 40,
+  cellValue: 40,
+  appIcon: 44,
   smallDate: 14,
   smallWeather: 26,
   smallLine: 16,
@@ -173,7 +172,7 @@ function weatherLine(data) {
 // (fetch/source failure) reads "—"; an empty-but-valid section
 // reads 予定なし. `events` is { today: [{start, title}], tomorrow:
 // [...] } with ISO start times (the statusboard-gas shape).
-function eventLines(events, now, limit = 5) {
+function eventLines(events, now, limit = 6) {
   if (!events || (!Array.isArray(events.today) && !Array.isArray(events.tomorrow))) {
     return ["—"];
   }
@@ -238,10 +237,10 @@ function reactionBadge(data) {
 // The 2x2 grid at the top right of the medium widget.
 // Returns two rows of two cells; each cell is { text, url } and
 // tapping the cell opens url. Null sections read "—". Asset,
-// followers and sleep carry an icon (📈 / 👥 / 🌙) instead of a
+// followers and sleep are the bare number, with no icon or
 // text label. The reactions cell has no label or value line:
-// its count is the `badge` ({ text, muted }) at the cell's
-// top right.
+// its count is the `badge` ({ text, muted }), centred in the
+// cell and sized to match the numbers around it.
 function rightTopCells(data) {
   const asset = section(data, "asset");
   const social = section(data, "social");
@@ -249,7 +248,7 @@ function rightTopCells(data) {
   return [
     [
       {
-        text: `📈 ${formatSignedPercent(asset && asset.deltaPercent)}`,
+        text: formatSignedPercent(asset && asset.deltaPercent),
         url: "https://freddiefujiwara.com/asset",
       },
       {
@@ -260,11 +259,11 @@ function rightTopCells(data) {
     ],
     [
       {
-        text: `👥 ${formatSignedCount(social && social.followersDelta)}`,
+        text: formatSignedCount(social && social.followersDelta),
         url: "https://freddiefujiwara.com/social",
       },
       {
-        text: `🌙 ${formatSleep(health && health.sleepMinutes)}`,
+        text: formatSleep(health && health.sleepMinutes),
         url: HEALTH_URL,
       },
     ],
@@ -277,7 +276,7 @@ function rightTopCells(data) {
 function smallLine(data) {
   const asset = section(data, "asset");
   const badge = snsBadgeText(data);
-  const line = `📈 ${formatSignedPercent(asset && asset.deltaPercent)} ・ ${reactionText(data)}`;
+  const line = `${formatSignedPercent(asset && asset.deltaPercent)} ・ ${reactionText(data)}`;
   return badge ? `${line} ・ SNS ${badge}` : line;
 }
 
@@ -372,7 +371,7 @@ function addText(parent, text, size, color, weight) {
 // iOS app icon badge.
 const BADGE = {
   color: "#ff3b30", mutedColor: "#636366", textColor: "#ffffff",
-  size: 22, font: 13,
+  size: 34, font: 19,
 };
 
 // Draw the badge into `parent` (a horizontal stack). A wider pill
@@ -402,7 +401,7 @@ function headerLine(now, label) {
 function buildMedium(data, now, label) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
-  w.setPadding(10, 14, 10, 14);
+  w.setPadding(10, 12, 10, 12);
   w.refreshAfterDate = nextRefreshDate(now);
 
   w.url = CALENDAR_URL;
@@ -418,7 +417,7 @@ function buildMedium(data, now, label) {
   addText(weatherStack, headerLine(now, label), FONT.date, "#aeaeb2", "medium");
   weatherStack.addSpacer(4);
   addText(weatherStack, weatherLine(data), FONT.weather, "#ffffff", "light");
-  left.addSpacer(8);
+  left.addSpacer(6);
 
   // No "予定" heading: the freed line shows one more event.
   const calendarStack = left.addStack();
@@ -426,10 +425,10 @@ function buildMedium(data, now, label) {
   calendarStack.url = CALENDAR_URL;
   for (const ev of eventLines(data && data.events, now)) {
     addText(calendarStack, ev, FONT.eventLine, "#ffffff");
-    calendarStack.addSpacer(2);
+    calendarStack.addSpacer(1);
   }
 
-  row.addSpacer(12);
+  row.addSpacer(10);
 
   const right = row.addStack();
   right.layoutVertically();
@@ -440,44 +439,42 @@ function buildMedium(data, now, label) {
     const gridRow = rightTop.addStack();
     gridRow.layoutHorizontally();
     cells.forEach((cell, i) => {
-      if (i > 0) gridRow.addSpacer(10);
+      if (i > 0) gridRow.addSpacer(8);
       const stack = gridRow.addStack();
       stack.layoutVertically();
-      // Fixed column width so the two columns line up and the
-      // icon/value pairs do not crowd each other. Wide enough
-      // for a 30pt value like "+1.1%" without shrinking.
-      stack.size = new Size(90, 0);
+      // Fixed column width so the two columns line up. Wide
+      // enough for a 40pt value like "+1.1%" with only slight
+      // shrinking, and wide enough that the grid fills the
+      // right side of the widget instead of leaving a gap.
+      stack.size = new Size(96, 0);
       stack.url = cell.url;
-      // Icon over value, so the value can be much larger
-      // than a single "icon value" line would allow.
-      const split = cell.text.indexOf(" ");
-      const icon = split < 0 ? cell.text : cell.text.slice(0, split);
       if (cell.badge) {
-        // Badge only (no label), pushed to the cell's top right.
-        const labelRow = stack.addStack();
-        labelRow.layoutHorizontally();
-        labelRow.centerAlignContent();
-        if (icon) addText(labelRow, icon, FONT.cellIcon, "#64d2ff");
-        labelRow.addSpacer();
-        addBadge(labelRow, cell.badge);
+        // Badge only (no label), centred in the cell so the
+        // cell does not look empty next to the big numbers.
+        stack.addSpacer(3);
+        const badgeRow = stack.addStack();
+        badgeRow.layoutHorizontally();
+        badgeRow.centerAlignContent();
+        badgeRow.addSpacer();
+        addBadge(badgeRow, cell.badge);
+        badgeRow.addSpacer();
+        stack.addSpacer(3);
       } else {
-        addText(stack, icon, FONT.cellIcon, "#64d2ff");
-      }
-      if (split >= 0) {
-        stack.addSpacer(1);
-        addText(stack, cell.text.slice(split + 1), FONT.cellValue, "#64d2ff", "medium");
+        addText(stack, cell.text, FONT.cellValue, "#64d2ff", "medium");
       }
     });
     rightTop.addSpacer(6);
   }
 
-  right.addSpacer(2);
+  // Flexible space pushes the app row to the bottom, so the
+  // right side is filled evenly instead of gapping in the middle.
+  right.addSpacer();
 
   const appRow = right.addStack();
   appRow.layoutHorizontally();
   appRow.centerAlignContent();
   APP_LINKS.forEach((app, i) => {
-    if (i > 0) appRow.addSpacer(22);
+    if (i > 0) appRow.addSpacer();
     const stack = appRow.addStack();
     stack.layoutVertically();
     stack.url = app.url;

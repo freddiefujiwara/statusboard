@@ -86,28 +86,28 @@ test("left column tap targets are Yahoo Weather app and Google Calendar", () => 
   assert.equal(CALENDAR_URL, "googlecalendar://");
 });
 
-test("rightTopCells builds a 2x2 grid with icon labels and per-cell tap targets", () => {
+test("rightTopCells builds a 2x2 grid of bare numbers with per-cell tap targets", () => {
   assert.deepEqual(rightTopCells(DUMMY), [
     [
-      { text: "📈 -0.2%", url: "https://freddiefujiwara.com/asset" },
+      { text: "-0.2%", url: "https://freddiefujiwara.com/asset" },
       { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
     ],
     [
-      { text: "👥 -3", url: "https://freddiefujiwara.com/social" },
-      { text: "🌙 6.0h", url: "x-apple-health://" },
+      { text: "-3", url: "https://freddiefujiwara.com/social" },
+      { text: "6.0h", url: "x-apple-health://" },
     ],
   ]);
   assert.equal(HEALTH_URL, "x-apple-health://");
 });
 
-test("rightTopCells reads — for null sections, keeping the icons", () => {
+test("rightTopCells reads — for null sections, numbers only", () => {
   assert.deepEqual(
     rightTopCells(EMPTY_DATA).flat().map((c) => c.text),
-    ["📈 —", "", "👥 —", "🌙 —"]
+    ["—", "", "—", "—"]
   );
   assert.deepEqual(
     rightTopCells(null).flat().map((c) => c.text),
-    ["📈 —", "", "👥 —", "🌙 —"]
+    ["—", "", "—", "—"]
   );
 });
 
@@ -159,26 +159,27 @@ test("reactionBadge is red when positive, grey 0 / — otherwise", () => {
   assert.deepEqual(reactionBadge(null), { text: "—", muted: true });
 });
 
-test("right-top numbers are maximal and events show up to five lines", () => {
-  assert.equal(FONT.cellValue, 30);
-  assert.equal(FONT.cellIcon, 20);
+test("right-top numbers are maximal and events show up to six lines", () => {
+  assert.equal(FONT.cellValue, 40);
+  assert.equal(FONT.appIcon, 44);
+  assert.equal(BADGE.size, 34);
   const now = new Date("2030-01-01T09:00:00+09:00");
   const events = {
-    today: [10, 11, 12, 13, 14, 15].map((h) => ({
+    today: [10, 11, 12, 13, 14, 15, 16].map((h) => ({
       start: `2030-01-01T${h}:00:00+09:00`, title: `予定${h}`,
     })),
     tomorrow: [],
   };
   assert.deepEqual(eventLines(events, now), [
     "10:00 予定10", "11:00 予定11", "12:00 予定12", "13:00 予定13",
-    "14:00 予定14",
+    "14:00 予定14", "15:00 予定15",
   ]);
 });
 
 test("smallLine shows asset delta and reactions, plus SNS unread when any", () => {
-  assert.equal(smallLine(DUMMY), "📈 -0.2% ・ 反応 5 ・ SNS 5");
-  assert.equal(smallLine({ ...DUMMY, reader: { snsUnread: 0 } }), "📈 -0.2% ・ 反応 5");
-  assert.equal(smallLine(EMPTY_DATA), "📈 — ・ 反応 —");
+  assert.equal(smallLine(DUMMY), "-0.2% ・ 反応 5 ・ SNS 5");
+  assert.equal(smallLine({ ...DUMMY, reader: { snsUnread: 0 } }), "-0.2% ・ 反応 5");
+  assert.equal(smallLine(EMPTY_DATA), "— ・ 反応 —");
 });
 
 test("number formatters sign, round, and read — when missing", () => {
@@ -399,13 +400,13 @@ function collectTexts(stack, out = []) {
   return out;
 }
 
-test("buildMedium draws weather, five events, icon cells, badge and app row", () => {
+test("buildMedium draws weather, six events, bare numbers, badge and app row", () => {
   installDrawingMocks();
   const now = new Date("2030-01-01T09:00:00+09:00");
   const data = {
     ...DUMMY,
     events: {
-      today: [10, 11, 12, 13, 14, 15].map((h) => ({
+      today: [10, 11, 12, 13, 14, 15, 16].map((h) => ({
         start: `2030-01-01T${h}:00:00+09:00`, title: `予定${h}`,
       })),
       tomorrow: [],
@@ -415,11 +416,11 @@ test("buildMedium draws weather, five events, icon cells, badge and app row", ()
   const texts = collectTexts(widget);
   assert.ok(texts.includes("☁️ 5°/12° 20%"));
   assert.ok(!texts.includes("予定"), "no events heading");
-  for (const h of [10, 11, 12, 13, 14]) {
+  for (const h of [10, 11, 12, 13, 14, 15]) {
     assert.ok(texts.some((t) => t.includes(`予定${h}`)), `event ${h} shown`);
   }
-  assert.ok(!texts.some((t) => t.includes("予定15")), "sixth event dropped");
-  for (const expected of ["📈", "-0.2%", "👥", "-3", "🌙", "6.0h", "5", "✦", "●", "✳"]) {
+  assert.ok(!texts.some((t) => t.includes("予定16")), "seventh event dropped");
+  for (const expected of ["-0.2%", "-3", "6.0h", "5", "✦", "●", "✳"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
   }
   assert.equal(widget.url, CALENDAR_URL);
@@ -433,7 +434,7 @@ test("buildMedium with empty data and a cache label still draws", () => {
   const texts = collectTexts(widget);
   assert.ok(texts[0].includes("1/1 8:00時点"));
   assert.ok(texts.includes("—"));
-  assert.ok(texts.includes("📈"));
+  assert.ok(!texts.includes("📈"));
   // Muted badge for an unknown reaction count.
   assert.ok(texts.includes("—"));
 });
@@ -444,7 +445,7 @@ test("buildSmall draws date, weather and the numbers line", () => {
   const widget = buildSmall(DUMMY, now, "");
   const texts = collectTexts(widget);
   assert.ok(texts.includes("☁️ 5°/12° 20%"));
-  assert.ok(texts.some((t) => t.startsWith("📈 -0.2%")));
+  assert.ok(texts.some((t) => t.startsWith("-0.2%")));
   assert.equal(widget.url, WEATHER_URL);
   const labelled = buildSmall(EMPTY_DATA, now, "未取得");
   assert.ok(collectTexts(labelled)[0].includes("未取得"));
@@ -846,7 +847,7 @@ test("more branch edges in pure logic and drawing", () => {
     "☀️ —/— 10%"
   );
   // Drawing with null data entirely.
-  assert.ok(collectTexts(buildMedium(null, now, "")).includes("📈"));
+  assert.ok(collectTexts(buildMedium(null, now, "")).includes("—"));
   assert.ok(collectTexts(buildSmall(null, now, "")).some((t) => t.includes("反応 —")));
   // Payload / cache edges.
   assert.equal(isValidPayload(42), false);
