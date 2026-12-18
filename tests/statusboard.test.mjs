@@ -14,7 +14,7 @@ const {
   API_URL, KEYCHAIN_KEY, EMPTY_DATA,
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
   headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-  smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, FONT, formatSignedPercent, formatSignedCount,
+  smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, FONT, LAYOUT, formatSignedPercent, formatSignedCount,
   formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
   addText, addBadge, headerLine, buildMedium, buildSmall,
@@ -174,6 +174,57 @@ test("right-top numbers are maximal and events show up to six lines", () => {
     "10:00 予定10", "11:00 予定11", "12:00 予定12", "13:00 予定13",
     "14:00 予定14", "15:00 予定15",
   ]);
+});
+
+// Layout budget checks: the closest CI can get to a visual
+// check. These verify the geometry constants against an assumed
+// medium widget size, so squeezing padding or columns past the
+// budget fails here instead of on the device (2026-12-19: the
+// "S" of "SAT 19" was clipped by the rounded corner after the
+// padding was tightened to 10/12). They cannot verify actual
+// rendering: real glyph widths, Scriptable's line heights, the
+// corner radius, or how iOS sizes the widget on a given device.
+test("layout constants keep padding and size budgets", () => {
+  const pad = LAYOUT.mediumPadding;
+  // Padding minimums: below these, corner clipping returns.
+  assert.ok(pad.top >= 14, `medium top padding ${pad.top} < 14`);
+  assert.ok(pad.left >= 16, `medium left padding ${pad.left} < 16`);
+  assert.ok(pad.right >= 12, `medium right padding ${pad.right} < 12`);
+  assert.ok(pad.bottom >= 8, `medium bottom padding ${pad.bottom} < 8`);
+  const spad = LAYOUT.smallPadding;
+  assert.ok(spad.top >= 14 && spad.left >= 16 && spad.right >= 16 && spad.bottom >= 14);
+
+  const ref = LAYOUT.referenceMedium;
+  // Width: padding + a usable left column + spacer + the 2x2 grid.
+  const width =
+    pad.left + pad.right + LAYOUT.leftColumnMinWidth + LAYOUT.columnSpacer +
+    2 * LAYOUT.gridColumnWidth + LAYOUT.gridColumnGap;
+  assert.ok(width <= ref.width, `width budget ${width} > ${ref.width}`);
+
+  // Height, estimating line height as 1.15x the font size.
+  const lh = 1.15;
+  const leftHeight =
+    pad.top + pad.bottom + FONT.date * lh + LAYOUT.headerWeatherGap +
+    FONT.weather * lh + LAYOUT.weatherEventsGap +
+    LAYOUT.eventLimit * (FONT.eventLine * lh + LAYOUT.eventLineGap);
+  assert.ok(leftHeight <= ref.height, `left height ${leftHeight} > ${ref.height}`);
+  const rightHeight =
+    pad.top + pad.bottom + 2 * FONT.cellValue * lh + 2 * LAYOUT.gridRowGap +
+    FONT.appIcon * lh;
+  assert.ok(rightHeight <= ref.height, `right height ${rightHeight} > ${ref.height}`);
+
+  // The widest badge ("99+") fits its cell, vertically too.
+  const badgeWidth = BADGE.size + 2 * LAYOUT.badgeExtraCharWidth;
+  assert.ok(badgeWidth <= LAYOUT.gridColumnWidth);
+  assert.ok(BADGE.size + 2 * LAYOUT.badgeCellSpacer <= FONT.cellValue * lh);
+
+  // The longest cell value ("+12.3%", 6 chars at an estimated
+  // 0.55em per glyph) fits the column once minimumScaleFactor
+  // shrinking is allowed, and shrinking stays readable.
+  assert.ok(LAYOUT.textMinimumScaleFactor >= 0.7);
+  const cellTextWidth = 6 * 0.55 * FONT.cellValue * LAYOUT.textMinimumScaleFactor;
+  assert.ok(cellTextWidth <= LAYOUT.gridColumnWidth,
+    `cell text ${cellTextWidth} > ${LAYOUT.gridColumnWidth}`);
 });
 
 test("smallLine shows asset delta and reactions, plus SNS unread when any", () => {
@@ -425,6 +476,16 @@ test("buildMedium draws weather, six events, bare numbers, badge and app row", (
   }
   assert.equal(widget.url, CALENDAR_URL);
   assert.ok(widget.refreshAfterDate instanceof Date);
+  // The drawn padding is the checked LAYOUT padding (14/16/8/12),
+  // not a separate literal that could drift from the budget test.
+  assert.deepEqual(widget.padding, [14, 16, 8, 12]);
+  const widths = [];
+  const collectWidths = (stack) => {
+    if (stack.size) widths.push(stack.size.width);
+    for (const child of stack.children) collectWidths(child);
+  };
+  collectWidths(widget);
+  assert.equal(widths.filter((w) => w === LAYOUT.gridColumnWidth).length, 4);
 });
 
 test("buildMedium with empty data and a cache label still draws", () => {
@@ -447,6 +508,7 @@ test("buildSmall draws date, weather and the numbers line", () => {
   assert.ok(texts.includes("☁️ 5°/12° 20%"));
   assert.ok(texts.some((t) => t.startsWith("-0.2%")));
   assert.equal(widget.url, WEATHER_URL);
+  assert.deepEqual(widget.padding, [14, 16, 14, 16]);
   const labelled = buildSmall(EMPTY_DATA, now, "未取得");
   assert.ok(collectTexts(labelled)[0].includes("未取得"));
 });

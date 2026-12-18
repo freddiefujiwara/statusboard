@@ -101,6 +101,14 @@ and job summary. The runner also gates on coverage: every source
 file must be in the table with 100% line and function coverage and
 at least 99% branch coverage, or the test run fails.
 
+The suite also checks the layout geometry budget: the `LAYOUT`
+constants in `StatusBoard.js` (padding, column widths, gaps, event
+line count) must keep minimum padding and fit an assumed medium
+widget size, so squeezing the layout too far fails in CI. This is
+not a visual check — real glyph widths, Scriptable line heights,
+the widget corner radius and per-device widget sizes can only be
+confirmed on the device.
+
 ## Notes
 
 - No secret information (tokens, magic links, device IDs) is kept in
