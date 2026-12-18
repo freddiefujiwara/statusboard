@@ -6,17 +6,20 @@
 //   Medium left top    = date / weather icon / min-max temp / rain
 //     chance, tapping through to the Yahoo! Weather app.
 //   Medium left bottom = upcoming events (today + tomorrow,
-//     starting at or after now, nearest first, four lines),
-//     tapping through to Google Calendar.
+//     starting at or after now, nearest first, five lines, no
+//     heading so one more line fits), tapping through to
+//     Google Calendar.
 //   Medium right top = 2x2 grid, each cell taps through to its app:
-//     asset delta -> /asset    reactions       -> /reader
-//     followers delta -> /social  sleep        -> Health app
-//     The reactions cell has no label and shows its count only
-//     as a badge at its top right, like an app icon badge
-//     (owner's choice 2026-12-19): red when
-//     there are reactions, grey "0" at zero, grey "—" when
-//     unknown. Unread SNS notifications (reader.snsUnread) are
-//     no longer badged here; the small widget still appends them.
+//     📈 asset delta -> /asset    reactions       -> /reader
+//     👥 followers delta -> /social  🌙 sleep     -> Health app
+//     The asset / followers / sleep cells carry an icon instead
+//     of a text label (owner's choice 2026-12-19) so the numbers
+//     can be as large as the cell allows. The reactions cell has
+//     no label and shows its count only as a badge at its top
+//     right, like an app icon badge: red when there are
+//     reactions, grey "0" at zero, grey "—" when unknown. Unread
+//     SNS notifications (reader.snsUnread) are no longer badged
+//     here; the small widget still appends them.
 //   Medium right bottom = Gemini / Dot / Claude duet icons only
 //     (no names); each icon opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
@@ -30,8 +33,9 @@
 // with no cache every item reads "—". A null section (source not
 // wired up yet, or that source failed) also reads "—".
 // Pure logic (formatting, fallback choice) is exported for Node
-// tests; Keychain/Request/FileManager/drawing only run inside
-// Scriptable.
+// tests. Drawing and the Keychain/Request/FileManager shell are
+// exported too and tested in Node with Scriptable API mocks;
+// on the device they run inside Scriptable.
 
 const API_URL =
   "https://script.google.com/macros/s/AKfycbyngGfs0vCjwhU-v6EALKaU-HAoQA4CQl5EzwGyXS-fd_sMKpwPj-XtRmyfCHJldHwYfQ/exec";
@@ -87,14 +91,15 @@ function appIconLabel(app) {
 // Font sizes. Everything except the individual event lines is
 // as large as the medium widget allows without clipping
 // (owner's request 2026-12-18); event lines stay at 12.5 so
-// long titles still fit.
+// long titles still fit. The right-top numbers went 26 -> 30
+// on 2026-12-19 when their text labels became icons; the
+// column width grew with them so values do not shrink back.
 const FONT = {
   date: 16,
   weather: 26,
-  eventsHeading: 14,
   eventLine: 12.5,
-  cellLabel: 13,
-  cellValue: 26,
+  cellIcon: 20,
+  cellValue: 30,
   appIcon: 40,
   smallDate: 14,
   smallWeather: 26,
@@ -168,7 +173,7 @@ function weatherLine(data) {
 // (fetch/source failure) reads "—"; an empty-but-valid section
 // reads 予定なし. `events` is { today: [{start, title}], tomorrow:
 // [...] } with ISO start times (the statusboard-gas shape).
-function eventLines(events, now, limit = 4) {
+function eventLines(events, now, limit = 5) {
   if (!events || (!Array.isArray(events.today) && !Array.isArray(events.tomorrow))) {
     return ["—"];
   }
@@ -232,9 +237,11 @@ function reactionBadge(data) {
 
 // The 2x2 grid at the top right of the medium widget.
 // Returns two rows of two cells; each cell is { text, url } and
-// tapping the cell opens url. Null sections read "—". The
-// reactions cell has no label or value line: its count is the
-// `badge` ({ text, muted }) at the cell's top right.
+// tapping the cell opens url. Null sections read "—". Asset,
+// followers and sleep carry an icon (📈 / 👥 / 🌙) instead of a
+// text label. The reactions cell has no label or value line:
+// its count is the `badge` ({ text, muted }) at the cell's
+// top right.
 function rightTopCells(data) {
   const asset = section(data, "asset");
   const social = section(data, "social");
@@ -242,7 +249,7 @@ function rightTopCells(data) {
   return [
     [
       {
-        text: `資産 ${formatSignedPercent(asset && asset.deltaPercent)}`,
+        text: `📈 ${formatSignedPercent(asset && asset.deltaPercent)}`,
         url: "https://freddiefujiwara.com/asset",
       },
       {
@@ -253,11 +260,11 @@ function rightTopCells(data) {
     ],
     [
       {
-        text: `フォロワー ${formatSignedCount(social && social.followersDelta)}`,
+        text: `👥 ${formatSignedCount(social && social.followersDelta)}`,
         url: "https://freddiefujiwara.com/social",
       },
       {
-        text: `睡眠 ${formatSleep(health && health.sleepMinutes)}`,
+        text: `🌙 ${formatSleep(health && health.sleepMinutes)}`,
         url: HEALTH_URL,
       },
     ],
@@ -270,7 +277,7 @@ function rightTopCells(data) {
 function smallLine(data) {
   const asset = section(data, "asset");
   const badge = snsBadgeText(data);
-  const line = `資産 ${formatSignedPercent(asset && asset.deltaPercent)} ・ ${reactionText(data)}`;
+  const line = `📈 ${formatSignedPercent(asset && asset.deltaPercent)} ・ ${reactionText(data)}`;
   return badge ? `${line} ・ SNS ${badge}` : line;
 }
 
@@ -331,16 +338,19 @@ function resolveDisplayData(fetched, cached) {
 const REFRESH_SLOTS_JST = [[6, 0], [12, 30], [20, 30]];
 function nextRefreshDate(now) {
   const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  let next = null;
   for (let day = 0; day <= 1; day++) {
     for (const [h, m] of REFRESH_SLOTS_JST) {
       const slotJst = Date.UTC(
         jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate() + day, h, m
       );
       const slot = new Date(slotJst - 9 * 60 * 60 * 1000);
-      if (slot > now) return slot;
+      // Tomorrow's 06:00 slot is always in the future, so the
+      // first future slot found is the next refresh hope.
+      if (slot > now && next === null) next = slot;
     }
   }
-  return new Date(now.getTime() + 15 * 60 * 1000);
+  return next;
 }
 
 function apiUrl(token, now = Date.now()) {
@@ -410,11 +420,10 @@ function buildMedium(data, now, label) {
   addText(weatherStack, weatherLine(data), FONT.weather, "#ffffff", "light");
   left.addSpacer(8);
 
+  // No "予定" heading: the freed line shows one more event.
   const calendarStack = left.addStack();
   calendarStack.layoutVertically();
   calendarStack.url = CALENDAR_URL;
-  addText(calendarStack, "予定", FONT.eventsHeading, "#8e8e93", "medium");
-  calendarStack.addSpacer(3);
   for (const ev of eventLines(data && data.events, now)) {
     addText(calendarStack, ev, FONT.eventLine, "#ffffff");
     calendarStack.addSpacer(2);
@@ -431,34 +440,35 @@ function buildMedium(data, now, label) {
     const gridRow = rightTop.addStack();
     gridRow.layoutHorizontally();
     cells.forEach((cell, i) => {
-      if (i > 0) gridRow.addSpacer(16);
+      if (i > 0) gridRow.addSpacer(10);
       const stack = gridRow.addStack();
       stack.layoutVertically();
       // Fixed column width so the two columns line up and the
-      // label/value pairs do not crowd each other.
-      stack.size = new Size(82, 0);
+      // icon/value pairs do not crowd each other. Wide enough
+      // for a 30pt value like "+1.1%" without shrinking.
+      stack.size = new Size(90, 0);
       stack.url = cell.url;
-      // Label over value, so the value can be much larger
-      // than a single "label value" line would allow.
+      // Icon over value, so the value can be much larger
+      // than a single "icon value" line would allow.
       const split = cell.text.indexOf(" ");
-      const label = split < 0 ? cell.text : cell.text.slice(0, split);
+      const icon = split < 0 ? cell.text : cell.text.slice(0, split);
       if (cell.badge) {
         // Badge only (no label), pushed to the cell's top right.
         const labelRow = stack.addStack();
         labelRow.layoutHorizontally();
         labelRow.centerAlignContent();
-        if (label) addText(labelRow, label, FONT.cellLabel, "#64d2ff");
+        if (icon) addText(labelRow, icon, FONT.cellIcon, "#64d2ff");
         labelRow.addSpacer();
         addBadge(labelRow, cell.badge);
       } else {
-        addText(stack, label, FONT.cellLabel, "#64d2ff");
+        addText(stack, icon, FONT.cellIcon, "#64d2ff");
       }
       if (split >= 0) {
-        stack.addSpacer(2);
+        stack.addSpacer(1);
         addText(stack, cell.text.slice(split + 1), FONT.cellValue, "#64d2ff", "medium");
       }
     });
-    rightTop.addSpacer(8);
+    rightTop.addSpacer(6);
   }
 
   right.addSpacer(2);
@@ -552,6 +562,8 @@ if (typeof module !== "undefined" && module.exports) {
     smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, formatSignedPercent, formatSignedCount,
     formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
+    addText, addBadge, headerLine, buildMedium, buildSmall,
+    cachePath, readCache, writeCache, readToken, loadDisplayData,
   };
 }
 

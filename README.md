@@ -4,15 +4,19 @@ StatusBoard is a home-screen widget for the
 [Scriptable](https://scriptable.app/) app on iPhone. The medium widget
 shows the date and weather (icon, min/max temperature, rain chance)
 at the top left, tapping through to the Yahoo! Weather app, and
-upcoming events (today and tomorrow, nearest first, up to four) at the bottom
-left, tapping through to Google Calendar. At the top right, a 2x2
-grid shows the asset delta (`asset.deltaPercent`), reactions
-(`social.reactions`, shown only as a badge at the cell's top right
-with no label: red when positive, grey "0" at zero, grey "—" when
-unknown), follower delta (`social.followersDelta`), and sleep
-(`health.sleepMinutes`, shown in hours), each cell tapping through
-to the matching app (/asset, /reader, /social, and the Health app).
-The weather line shows the rain chance as a bare percentage. The bottom right is an icon row (✦ Gemini, ● Dot,
+upcoming events (today and tomorrow, nearest first, up to five, with
+no heading) at the bottom left, tapping through to Google Calendar.
+At the top right, a 2x2 grid shows the asset delta
+(`asset.deltaPercent`, icon 📈), reactions (`social.reactions`,
+shown only as a badge at the cell's top right with no label: red
+when positive, grey "0" at zero, grey "—" when unknown), follower
+delta (`social.followersDelta`, icon 👥), and sleep
+(`health.sleepMinutes`, shown in hours, icon 🌙), each cell tapping
+through to the matching app (/asset, /reader, /social, and the
+Health app). The asset / follower / sleep cells carry an icon
+instead of a text label so their numbers can be as large as the
+cell allows. The weather line shows the rain chance as a bare
+percentage. The bottom right is an icon row (✦ Gemini, ● Dot,
 ✳ Claude duet) where each item opens its app (Gemini opens via
 googlegemini://; it did not open anything earlier only because the
 Gemini app was uninstalled, found 2026-12-17, and the app has been
@@ -78,15 +82,25 @@ reads "—" in place; empty-but-valid events read 予定なし.
 
 ## Tests
 
-The pure logic of the widget (date formatting, tappable grid cells,
-value formatting, cache/fallback choice) is tested with Node's
-built-in test runner. No dependencies are needed:
+All three source files (`StatusBoard.js`, `StatusBoardLoader.js`,
+`StatusBoardSetup.js`) are tested with Node's built-in test runner.
+The pure logic is tested directly; drawing, the
+Keychain/Request/FileManager shell, the loader and the setup script
+run against Scriptable API mocks, so line coverage is measured over
+every source file. No dependencies are needed:
 
 ```sh
 npm test
 # or directly:
-node --test tests/statusboard.test.mjs
+node --experimental-test-coverage --test tests/statusboard.test.mjs
 ```
+
+`npm test` (via `tests/run.mjs`) prints the coverage table (line /
+branch / function percentages and uncovered lines) after the test
+results, and in GitHub Actions also surfaces it as a run annotation
+and job summary. The runner also gates on coverage: every source
+file must be in the table with 100% line and function coverage and
+at least 99% branch coverage, or the test run fails.
 
 ## Notes
 
