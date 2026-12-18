@@ -105,6 +105,36 @@ const FONT = {
   smallLine: 16,
 };
 
+// Layout constants, kept in one place so the tests can check the
+// geometry budget (padding minimums, column widths, event lines)
+// without a device. The medium padding was 10/12/10/12 until
+// 2026-12-19, when the owner's screenshot showed the "S" of
+// "SAT 19" clipped by the widget's rounded top-left corner:
+// top/left padding is now 14/16, paid for by a smaller bottom
+// padding, a narrower column spacer and a tighter weather/events
+// gap, so the right side keeps its no-gap fill. The reference
+// size is the assumed medium widget size the budget is checked
+// against in tests; it is an assumption, not a device guarantee.
+const LAYOUT = {
+  referenceMedium: { width: 382, height: 182 },
+  mediumPadding: { top: 14, left: 16, bottom: 8, right: 12 },
+  smallPadding: { top: 14, left: 16, bottom: 14, right: 16 },
+  columnSpacer: 6,
+  leftColumnMinWidth: 140,
+  gridColumnWidth: 96,
+  gridColumnGap: 8,
+  gridRowGap: 6,
+  badgeCellSpacer: 3,
+  badgeExtraCharWidth: 7,
+  headerWeatherGap: 4,
+  weatherEventsGap: 4,
+  eventLimit: 6,
+  eventLineGap: 1,
+  textMinimumScaleFactor: 0.7,
+  smallHeaderGap: 4,
+  smallWeatherGap: 6,
+};
+
 // Yahoo! Weather app URL scheme (unofficial; verify on device).
 const WEATHER_URL = "yjweather://";
 const CALENDAR_URL = "googlecalendar://";
@@ -172,7 +202,7 @@ function weatherLine(data) {
 // (fetch/source failure) reads "—"; an empty-but-valid section
 // reads 予定なし. `events` is { today: [{start, title}], tomorrow:
 // [...] } with ISO start times (the statusboard-gas shape).
-function eventLines(events, now, limit = 6) {
+function eventLines(events, now, limit = LAYOUT.eventLimit) {
   if (!events || (!Array.isArray(events.today) && !Array.isArray(events.tomorrow))) {
     return ["—"];
   }
@@ -363,7 +393,7 @@ function addText(parent, text, size, color, weight) {
     : Font.systemFont(size);
   t.textColor = new Color(color);
   t.lineLimit = 1;
-  t.minimumScaleFactor = 0.7;
+  t.minimumScaleFactor = LAYOUT.textMinimumScaleFactor;
   return t;
 }
 
@@ -383,7 +413,8 @@ function addBadge(parent, badgeInfo) {
     badgeInfo && badgeInfo.muted ? BADGE.mutedColor : BADGE.color
   );
   badge.cornerRadius = BADGE.size / 2;
-  const width = text.length <= 1 ? BADGE.size : BADGE.size + (text.length - 1) * 7;
+  const width = text.length <= 1 ? BADGE.size
+    : BADGE.size + (text.length - 1) * LAYOUT.badgeExtraCharWidth;
   badge.size = new Size(width, BADGE.size);
   badge.centerAlignContent();
   const t = badge.addText(text);
@@ -401,7 +432,8 @@ function headerLine(now, label) {
 function buildMedium(data, now, label) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
-  w.setPadding(10, 12, 10, 12);
+  const pad = LAYOUT.mediumPadding;
+  w.setPadding(pad.top, pad.left, pad.bottom, pad.right);
   w.refreshAfterDate = nextRefreshDate(now);
 
   w.url = CALENDAR_URL;
@@ -415,9 +447,9 @@ function buildMedium(data, now, label) {
   weatherStack.layoutVertically();
   weatherStack.url = WEATHER_URL;
   addText(weatherStack, headerLine(now, label), FONT.date, "#aeaeb2", "medium");
-  weatherStack.addSpacer(4);
+  weatherStack.addSpacer(LAYOUT.headerWeatherGap);
   addText(weatherStack, weatherLine(data), FONT.weather, "#ffffff", "light");
-  left.addSpacer(6);
+  left.addSpacer(LAYOUT.weatherEventsGap);
 
   // No "予定" heading: the freed line shows one more event.
   const calendarStack = left.addStack();
@@ -425,10 +457,10 @@ function buildMedium(data, now, label) {
   calendarStack.url = CALENDAR_URL;
   for (const ev of eventLines(data && data.events, now)) {
     addText(calendarStack, ev, FONT.eventLine, "#ffffff");
-    calendarStack.addSpacer(1);
+    calendarStack.addSpacer(LAYOUT.eventLineGap);
   }
 
-  row.addSpacer(10);
+  row.addSpacer(LAYOUT.columnSpacer);
 
   const right = row.addStack();
   right.layoutVertically();
@@ -439,31 +471,31 @@ function buildMedium(data, now, label) {
     const gridRow = rightTop.addStack();
     gridRow.layoutHorizontally();
     cells.forEach((cell, i) => {
-      if (i > 0) gridRow.addSpacer(8);
+      if (i > 0) gridRow.addSpacer(LAYOUT.gridColumnGap);
       const stack = gridRow.addStack();
       stack.layoutVertically();
       // Fixed column width so the two columns line up. Wide
       // enough for a 40pt value like "+1.1%" with only slight
       // shrinking, and wide enough that the grid fills the
       // right side of the widget instead of leaving a gap.
-      stack.size = new Size(96, 0);
+      stack.size = new Size(LAYOUT.gridColumnWidth, 0);
       stack.url = cell.url;
       if (cell.badge) {
         // Badge only (no label), centred in the cell so the
         // cell does not look empty next to the big numbers.
-        stack.addSpacer(3);
+        stack.addSpacer(LAYOUT.badgeCellSpacer);
         const badgeRow = stack.addStack();
         badgeRow.layoutHorizontally();
         badgeRow.centerAlignContent();
         badgeRow.addSpacer();
         addBadge(badgeRow, cell.badge);
         badgeRow.addSpacer();
-        stack.addSpacer(3);
+        stack.addSpacer(LAYOUT.badgeCellSpacer);
       } else {
         addText(stack, cell.text, FONT.cellValue, "#64d2ff", "medium");
       }
     });
-    rightTop.addSpacer(6);
+    rightTop.addSpacer(LAYOUT.gridRowGap);
   }
 
   // Flexible space pushes the app row to the bottom, so the
@@ -487,13 +519,14 @@ function buildMedium(data, now, label) {
 function buildSmall(data, now, label) {
   const w = new ListWidget();
   w.backgroundColor = new Color("#1c1c1e");
-  w.setPadding(14, 16, 14, 16);
+  const pad = LAYOUT.smallPadding;
+  w.setPadding(pad.top, pad.left, pad.bottom, pad.right);
   w.refreshAfterDate = nextRefreshDate(now);
   w.url = WEATHER_URL;
   addText(w, headerLine(now, label), FONT.smallDate, "#aeaeb2", "medium");
-  w.addSpacer(4);
+  w.addSpacer(LAYOUT.smallHeaderGap);
   addText(w, weatherLine(data), FONT.smallWeather, "#ffffff", "light");
-  w.addSpacer(6);
+  w.addSpacer(LAYOUT.smallWeatherGap);
   addText(w, smallLine(data), FONT.smallLine, "#64d2ff", "medium");
   return w;
 }
@@ -554,7 +587,7 @@ async function loadDisplayData() {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     API_URL, KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
-    APP_LINKS, FONT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
+    APP_LINKS, FONT, LAYOUT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
     smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, formatSignedPercent, formatSignedCount,
     formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
