@@ -7,8 +7,11 @@ at the top left, tapping through to the Yahoo! Weather app, and
 upcoming events (today and tomorrow, nearest first) at the bottom
 left, tapping through to Google Calendar. At the top right, a 2x2
 grid shows the asset delta (`asset.deltaPercent`), follower delta
-(`social.followersDelta`), reactions (`social.reactions`; while that
-is missing it falls back to `reader.unread`, labelled 未読), and
+(`social.followersDelta`), reactions (`social.reactions`, with a red
+count badge at the cell's top right for unread SNS notifications,
+`reader.snsUnread`: the reader's five 個人 feeds X freddie通知,
+X anemone通知, Instagramコメント, Instagram DM and Threads返信, hidden
+at 0), and
 sleep (`health.sleepMinutes`, shown in hours), each cell tapping
 through to the matching app (/asset, /social, /reader, and the
 Health app). The bottom right is an icon row (✦ Gemini, ● Dot,

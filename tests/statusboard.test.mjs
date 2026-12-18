@@ -12,7 +12,7 @@ const {
   API_URL, KEYCHAIN_KEY, EMPTY_DATA,
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
   headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-  smallLine, reactionText, formatSignedPercent, formatSignedCount,
+  smallLine, reactionText, snsBadgeText, BADGE, formatSignedPercent, formatSignedCount,
   formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
 } =
@@ -42,7 +42,7 @@ const DUMMY = {
     asOf: "2030-01-01T07:30:00+09:00",
   },
   tasks: null,
-  reader: { unread: 42, asOf: "2030-01-01T08:00:00+09:00" },
+  reader: { unread: 42, snsUnread: 5, asOf: "2030-01-01T08:00:00+09:00" },
   gmail: null,
   social: {
     followers: 1000, followersDelta: -3, newComments: 2, reactions: 5,
@@ -89,7 +89,7 @@ test("rightTopCells builds a 2x2 grid with per-cell tap targets", () => {
       { text: "フォロワー -3", url: "https://freddiefujiwara.com/social" },
     ],
     [
-      { text: "反応 5", url: "https://freddiefujiwara.com/reader" },
+      { text: "反応 5", url: "https://freddiefujiwara.com/reader", badge: "5" },
       { text: "睡眠 6.0h", url: "x-apple-health://" },
     ],
   ]);
@@ -107,20 +107,46 @@ test("rightTopCells reads — for null sections", () => {
   );
 });
 
-test("reactionText falls back to reader unread, labelled 未読", () => {
+test("reactionText no longer falls back to the reader's overall unread", () => {
   assert.equal(reactionText(DUMMY), "反応 5");
   const noSocial = { ...DUMMY, social: null };
-  assert.equal(reactionText(noSocial), "未読 42");
+  assert.equal(reactionText(noSocial), "反応 —");
   const noReactions = {
     ...DUMMY,
     social: { followers: 1000, followersDelta: 1, reactions: null },
   };
-  assert.equal(reactionText(noReactions), "未読 42");
+  assert.equal(reactionText(noReactions), "反応 —");
   assert.equal(reactionText({ social: null, reader: null }), "反応 —");
 });
 
-test("smallLine shows asset delta and reactions", () => {
-  assert.equal(smallLine(DUMMY), "資産 -0.2% ・ 反応 5");
+test("snsBadgeText shows unread SNS notifications, hidden at 0 or when unknown", () => {
+  assert.equal(snsBadgeText(DUMMY), "5");
+  assert.equal(snsBadgeText({ reader: { snsUnread: 1 } }), "1");
+  assert.equal(snsBadgeText({ reader: { snsUnread: 99 } }), "99");
+  assert.equal(snsBadgeText({ reader: { snsUnread: 100 } }), "99+");
+  assert.equal(snsBadgeText({ reader: { snsUnread: 2.4 } }), "2");
+  assert.equal(snsBadgeText({ reader: { snsUnread: 0 } }), null);
+  assert.equal(snsBadgeText({ reader: { snsUnread: -1 } }), null);
+  assert.equal(snsBadgeText({ reader: { snsUnread: null, unread: 42 } }), null);
+  assert.equal(snsBadgeText({ reader: null }), null);
+  assert.equal(snsBadgeText(EMPTY_DATA), null);
+  assert.equal(snsBadgeText(null), null);
+  assert.equal(BADGE.color, "#ff3b30");
+});
+
+test("the badge sits on the reactions cell, which taps through to /reader", () => {
+  const cells = rightTopCells(DUMMY).flat();
+  const withBadge = cells.filter((c) => c.badge);
+  assert.deepEqual(withBadge, [
+    { text: "反応 5", url: "https://freddiefujiwara.com/reader", badge: "5" },
+  ]);
+  const zero = { ...DUMMY, reader: { unread: 42, snsUnread: 0 } };
+  assert.equal(rightTopCells(zero)[1][0].badge, null);
+});
+
+test("smallLine shows asset delta and reactions, plus SNS unread when any", () => {
+  assert.equal(smallLine(DUMMY), "資産 -0.2% ・ 反応 5 ・ SNS 5");
+  assert.equal(smallLine({ ...DUMMY, reader: { snsUnread: 0 } }), "資産 -0.2% ・ 反応 5");
   assert.equal(smallLine(EMPTY_DATA), "資産 — ・ 反応 —");
 });
 

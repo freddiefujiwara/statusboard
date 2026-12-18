@@ -11,6 +11,10 @@
 //   Medium right top = 2x2 grid, each cell taps through to its app:
 //     asset delta -> /asset    followers delta -> /social
 //     reactions   -> /reader   sleep           -> Health app
+//     The reactions cell carries a red count badge at its top
+//     right with the unread SNS notifications (reader.snsUnread:
+//     X / Instagram comments and DMs / Threads replies), like an
+//     app icon badge; hidden at 0 or when unknown.
 //   Medium right bottom = Gemini / Dot / Claude duet icons only
 //     (no names); each icon opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
@@ -187,26 +191,35 @@ function eventLines(events, now, limit = 2) {
   });
 }
 
-// The reactions cell. social.reactions is the value the mock
-// showed; while that source is not wired up (null/missing), fall
-// back to reader.unread and label it 未読 so the number is not
-// misread as reactions. The cell taps through to /reader either
-// way. With neither value it reads "反応 —".
+// The reactions cell: social.reactions, or "反応 —" when that is
+// missing. The reader's overall unread count is no longer shown
+// (owner's choice 2026-12-18: only SNS notifications matter, and
+// those go on the badge below). The cell taps through to /reader.
 function reactionText(data) {
   const social = section(data, "social");
   if (social && isNum(social.reactions)) {
     return `反応 ${Math.round(social.reactions)}`;
   }
-  const reader = section(data, "reader");
-  if (reader && isNum(reader.unread)) {
-    return `未読 ${Math.round(reader.unread)}`;
-  }
   return "反応 —";
+}
+
+// The red badge on the reactions cell: unread SNS notifications
+// from reader.snsUnread (the sum of the reader's five 個人 feeds
+// X freddie通知 / X anemone通知 / Instagramコメント / Instagram DM /
+// Threads返信, checked against the synced read state). Returns the
+// badge text, or null to hide the badge (0, missing, or unknown).
+// Counts above 99 read "99+" so the circle stays small.
+function snsBadgeText(data) {
+  const reader = section(data, "reader");
+  const count = reader && isNum(reader.snsUnread) ? Math.round(reader.snsUnread) : 0;
+  if (count <= 0) return null;
+  return count > 99 ? "99+" : String(count);
 }
 
 // The 2x2 grid at the top right of the medium widget.
 // Returns two rows of two cells; each cell is { text, url } and
-// tapping the cell opens url. Null sections read "—".
+// tapping the cell opens url. Null sections read "—". The
+// reactions cell also has `badge` (text, or null when hidden).
 function rightTopCells(data) {
   const asset = section(data, "asset");
   const social = section(data, "social");
@@ -226,6 +239,7 @@ function rightTopCells(data) {
       {
         text: reactionText(data),
         url: "https://freddiefujiwara.com/reader",
+        badge: snsBadgeText(data),
       },
       {
         text: `睡眠 ${formatSleep(health && health.sleepMinutes)}`,
@@ -235,10 +249,14 @@ function rightTopCells(data) {
   ];
 }
 
-// The single numbers line shown in the small widget.
+// The single numbers line shown in the small widget. The small
+// widget has no room for a badge, so unread SNS notifications are
+// appended as "SNS N" only when there are any.
 function smallLine(data) {
   const asset = section(data, "asset");
-  return `資産 ${formatSignedPercent(asset && asset.deltaPercent)} ・ ${reactionText(data)}`;
+  const badge = snsBadgeText(data);
+  const line = `資産 ${formatSignedPercent(asset && asset.deltaPercent)} ・ ${reactionText(data)}`;
+  return badge ? `${line} ・ SNS ${badge}` : line;
 }
 
 // A payload counts as usable only when the aggregate API said so.
@@ -325,6 +343,27 @@ function addText(parent, text, size, color, weight) {
   return t;
 }
 
+// Badge look: a red filled circle with the count in white, like an
+// iOS app icon badge.
+const BADGE = { color: "#ff3b30", textColor: "#ffffff", size: 20, font: 12 };
+
+// Draw the badge into `parent` (a horizontal stack). A wider pill
+// for two or more characters so "12" and "99+" still fit.
+function addBadge(parent, text) {
+  const badge = parent.addStack();
+  badge.backgroundColor = new Color(BADGE.color);
+  badge.cornerRadius = BADGE.size / 2;
+  const width = text.length <= 1 ? BADGE.size : BADGE.size + (text.length - 1) * 7;
+  badge.size = new Size(width, BADGE.size);
+  badge.centerAlignContent();
+  const t = badge.addText(text);
+  t.font = Font.boldSystemFont(BADGE.font);
+  t.textColor = new Color(BADGE.textColor);
+  t.lineLimit = 1;
+  t.minimumScaleFactor = 0.6;
+  return badge;
+}
+
 function headerLine(now, label) {
   return label ? `${headerText(now)} ・ ${label}` : headerText(now);
 }
@@ -381,7 +420,17 @@ function buildMedium(data, now, label) {
       // Label over value, so the value can be much larger
       // than a single "label value" line would allow.
       const split = cell.text.indexOf(" ");
-      addText(stack, cell.text.slice(0, split), FONT.cellLabel, "#64d2ff");
+      if (cell.badge) {
+        // Label on the left, badge pushed to the cell's top right.
+        const labelRow = stack.addStack();
+        labelRow.layoutHorizontally();
+        labelRow.centerAlignContent();
+        addText(labelRow, cell.text.slice(0, split), FONT.cellLabel, "#64d2ff");
+        labelRow.addSpacer();
+        addBadge(labelRow, cell.badge);
+      } else {
+        addText(stack, cell.text.slice(0, split), FONT.cellLabel, "#64d2ff");
+      }
       stack.addSpacer(2);
       addText(stack, cell.text.slice(split + 1), FONT.cellValue, "#64d2ff", "medium");
     });
@@ -476,7 +525,7 @@ if (typeof module !== "undefined" && module.exports) {
     API_URL, KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
     APP_LINKS, FONT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-    smallLine, reactionText, formatSignedPercent, formatSignedCount,
+    smallLine, reactionText, snsBadgeText, BADGE, formatSignedPercent, formatSignedCount,
     formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
   };
