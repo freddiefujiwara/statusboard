@@ -4,18 +4,17 @@ StatusBoard is a home-screen widget for the
 [Scriptable](https://scriptable.app/) app on iPhone. The medium widget
 shows the date and weather (icon, min/max temperature, rain chance)
 at the top left, tapping through to the Yahoo! Weather app, and
-upcoming events (today and tomorrow, nearest first, up to five, with
+upcoming events (today and tomorrow, nearest first, up to six, with
 no heading) at the bottom left, tapping through to Google Calendar.
 At the top right, a 2x2 grid shows the asset delta
-(`asset.deltaPercent`, icon 📈), reactions (`social.reactions`,
-shown only as a badge at the cell's top right with no label: red
-when positive, grey "0" at zero, grey "—" when unknown), follower
-delta (`social.followersDelta`, icon 👥), and sleep
-(`health.sleepMinutes`, shown in hours, icon 🌙), each cell tapping
+(`asset.deltaPercent`), reactions (`social.reactions`, shown only
+as a big badge centred in its cell with no label: red when
+positive, grey "0" at zero, grey "—" when unknown), follower
+delta (`social.followersDelta`), and sleep
+(`health.sleepMinutes`, shown in hours), each cell tapping
 through to the matching app (/asset, /reader, /social, and the
-Health app). The asset / follower / sleep cells carry an icon
-instead of a text label so their numbers can be as large as the
-cell allows. The weather line shows the rain chance as a bare
+Health app). There are no icons or labels: the numbers alone,
+at 40pt, fill each cell so the right side has no gaps. The weather line shows the rain chance as a bare
 percentage. The bottom right is an icon row (✦ Gemini, ● Dot,
 ✳ Claude duet) where each item opens its app (Gemini opens via
 googlegemini://; it did not open anything earlier only because the
