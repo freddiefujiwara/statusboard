@@ -82,28 +82,28 @@ test("left column tap targets are Yahoo Weather app and Google Calendar", () => 
   assert.equal(CALENDAR_URL, "googlecalendar://");
 });
 
-test("rightTopCells builds a 2x2 grid with per-cell tap targets", () => {
+test("rightTopCells builds a 2x2 grid with icon labels and per-cell tap targets", () => {
   assert.deepEqual(rightTopCells(DUMMY), [
     [
-      { text: "資産 -0.2%", url: "https://freddiefujiwara.com/asset" },
+      { text: "📈 -0.2%", url: "https://freddiefujiwara.com/asset" },
       { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
     ],
     [
-      { text: "フォロワー -3", url: "https://freddiefujiwara.com/social" },
-      { text: "睡眠 6.0h", url: "x-apple-health://" },
+      { text: "👥 -3", url: "https://freddiefujiwara.com/social" },
+      { text: "🌙 6.0h", url: "x-apple-health://" },
     ],
   ]);
   assert.equal(HEALTH_URL, "x-apple-health://");
 });
 
-test("rightTopCells reads — for null sections", () => {
+test("rightTopCells reads — for null sections, keeping the icons", () => {
   assert.deepEqual(
     rightTopCells(EMPTY_DATA).flat().map((c) => c.text),
-    ["資産 —", "", "フォロワー —", "睡眠 —"]
+    ["📈 —", "", "👥 —", "🌙 —"]
   );
   assert.deepEqual(
     rightTopCells(null).flat().map((c) => c.text),
-    ["資産 —", "", "フォロワー —", "睡眠 —"]
+    ["📈 —", "", "👥 —", "🌙 —"]
   );
 });
 
@@ -155,24 +155,26 @@ test("reactionBadge is red when positive, grey 0 / — otherwise", () => {
   assert.deepEqual(reactionBadge(null), { text: "—", muted: true });
 });
 
-test("right-top values are large and events show up to four lines", () => {
-  assert.equal(FONT.cellValue, 26);
+test("right-top numbers are maximal and events show up to five lines", () => {
+  assert.equal(FONT.cellValue, 30);
+  assert.equal(FONT.cellIcon, 20);
   const now = new Date("2030-01-01T09:00:00+09:00");
   const events = {
-    today: [10, 11, 12, 13, 14].map((h) => ({
+    today: [10, 11, 12, 13, 14, 15].map((h) => ({
       start: `2030-01-01T${h}:00:00+09:00`, title: `予定${h}`,
     })),
     tomorrow: [],
   };
   assert.deepEqual(eventLines(events, now), [
     "10:00 予定10", "11:00 予定11", "12:00 予定12", "13:00 予定13",
+    "14:00 予定14",
   ]);
 });
 
 test("smallLine shows asset delta and reactions, plus SNS unread when any", () => {
-  assert.equal(smallLine(DUMMY), "資産 -0.2% ・ 反応 5 ・ SNS 5");
-  assert.equal(smallLine({ ...DUMMY, reader: { snsUnread: 0 } }), "資産 -0.2% ・ 反応 5");
-  assert.equal(smallLine(EMPTY_DATA), "資産 — ・ 反応 —");
+  assert.equal(smallLine(DUMMY), "📈 -0.2% ・ 反応 5 ・ SNS 5");
+  assert.equal(smallLine({ ...DUMMY, reader: { snsUnread: 0 } }), "📈 -0.2% ・ 反応 5");
+  assert.equal(smallLine(EMPTY_DATA), "📈 — ・ 反応 —");
 });
 
 test("number formatters sign, round, and read — when missing", () => {
