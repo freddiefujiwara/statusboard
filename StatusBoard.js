@@ -552,7 +552,12 @@ function buildMedium(data, now, label) {
       // shrinking, and wide enough that the grid fills the
       // right side of the widget instead of leaving a gap.
       stack.size = new Size(LAYOUT.gridColumnWidth, 0);
-      stack.url = cell.url;
+      // With per-SNS badges each column carries its own app link,
+      // so the cell itself gets no URL: a link nested inside a
+      // link made iOS paint a pale blue background behind each
+      // SNS column (owner's screenshot 2026-12-19). The fallback
+      // total badge keeps the cell's /reader tap target.
+      if (!cell.snsBadges) stack.url = cell.url;
       if (cell.snsBadges) {
         // Per-SNS icon + count badges filling the cell: three
         // columns, icon above its count badge.
@@ -570,6 +575,10 @@ function buildMedium(data, now, label) {
           col.size = new Size(LAYOUT.snsColumnWidth, 0);
           // Each SNS column opens its own app, not /reader.
           col.url = sns.url;
+          // Explicitly transparent: linked stacks otherwise get a
+          // pale blue background on device (2026-12-19 screenshot).
+          // Color.clear() is Scriptable's transparent color.
+          col.backgroundColor = Color.clear();
           addText(col, sns.icon, FONT.snsIcon, sns.color, "medium");
           const badgeRow = col.addStack();
           badgeRow.layoutHorizontally();

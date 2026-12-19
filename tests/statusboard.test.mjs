@@ -471,6 +471,7 @@ class MockStack {
 class MockColor {
   constructor(value) { this.value = value; }
   static white() { return new MockColor("#ffffff"); }
+  static clear() { return new MockColor("clear"); }
 }
 
 class MockSize {
@@ -532,6 +533,17 @@ test("buildMedium draws weather, six events, bare numbers, badge and app row", (
   };
   collectWidths(widget);
   assert.equal(widths.filter((w) => w === LAYOUT.gridColumnWidth).length, 4);
+  // Without the per-SNS split, the fallback badge cell keeps its
+  // /reader tap target.
+  const fallbackUrls = [];
+  const collectFallbackUrls = (stack) => {
+    if (stack.size && stack.size.width === LAYOUT.gridColumnWidth) {
+      fallbackUrls.push(stack.url);
+    }
+    for (const child of stack.children) collectFallbackUrls(child);
+  };
+  collectFallbackUrls(widget);
+  assert.ok(fallbackUrls.includes("https://freddiefujiwara.com/reader"));
   // The left column is fixed-width too, so long event titles
   // cannot push the grid past the right edge.
   assert.equal(widths.filter((w) => w === LAYOUT.leftColumnWidth).length, 1);
@@ -579,6 +591,24 @@ test("buildMedium draws per-SNS icon badges when the split exists", () => {
     snsCols.map((col) => col.url),
     ["twitter://timeline", "instagram://", "barcelona://mainfeed"]
   );
+  // Linked SNS columns are explicitly transparent: on device
+  // they otherwise showed a pale blue background (2026-12-19).
+  for (const col of snsCols) {
+    assert.equal(col.backgroundColor.value, "clear");
+  }
+  // The parent cell carries no URL of its own when the SNS
+  // columns are linked, so no link is nested inside a link.
+  const cellUrls = [];
+  const collectCellUrls = (stack) => {
+    if (stack.size && stack.size.width === LAYOUT.gridColumnWidth) {
+      cellUrls.push(stack.url);
+    }
+    for (const child of stack.children) collectCellUrls(child);
+  };
+  collectCellUrls(widget);
+  assert.equal(cellUrls.length, 4);
+  assert.ok(!cellUrls.includes("https://freddiefujiwara.com/reader"),
+    "reactions cell has no /reader link behind the SNS columns");
   for (const col of snsCols) {
     assert.ok(!col.spacers.includes(undefined), "no flexible spacer in SNS column");
     for (const child of col.children) {
