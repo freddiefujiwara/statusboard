@@ -119,20 +119,31 @@ const FONT = {
 // gap, so the right side keeps its no-gap fill. The reference
 // size is the assumed medium widget size the budget is checked
 // against in tests; it is an assumption, not a device guarantee.
+// On 2026-12-19 the owner's screenshot showed the Threads badge
+// clipped at the right edge: the left column and the per-SNS
+// columns had no fixed width, and the flexible spacers inside
+// each SNS column let the three columns expand past their cell,
+// pushing the last badge out of the widget. Both columns are
+// now fixed-width, the SNS badge shrank a little, and the width
+// budget is checked against a narrower 364pt reference, with a
+// flexible spacer between the left column and the grid absorbing
+// any extra width on wider devices so the grid stays anchored
+// to the right padding edge.
 const LAYOUT = {
-  referenceMedium: { width: 382, height: 182 },
+  referenceMedium: { width: 364, height: 182 },
   mediumPadding: { top: 14, left: 16, bottom: 8, right: 12 },
   smallPadding: { top: 14, left: 16, bottom: 14, right: 16 },
-  columnSpacer: 6,
-  leftColumnMinWidth: 140,
-  gridColumnWidth: 96,
-  gridColumnGap: 8,
+  columnSpacer: 4,
+  leftColumnWidth: 136,
+  gridColumnWidth: 94,
+  gridColumnGap: 6,
   gridRowGap: 6,
   badgeCellSpacer: 3,
   badgeExtraCharWidth: 7,
-  snsBadgeSize: 20,
+  snsBadgeSize: 19,
   snsBadgeFont: 13,
-  snsBadgeExtraCharWidth: 4,
+  snsBadgeExtraCharWidth: 3,
+  snsColumnWidth: 30,
   snsColumnGap: 2,
   headerWeatherGap: 4,
   weatherEventsGap: 4,
@@ -488,6 +499,9 @@ function buildMedium(data, now, label) {
 
   const left = row.addStack();
   left.layoutVertically();
+  // Fixed width: long event titles truncate inside the column
+  // instead of pushing the right grid past the widget edge.
+  left.size = new Size(LAYOUT.leftColumnWidth, 0);
 
   const weatherStack = left.addStack();
   weatherStack.layoutVertically();
@@ -507,6 +521,9 @@ function buildMedium(data, now, label) {
   }
 
   row.addSpacer(LAYOUT.columnSpacer);
+  // Flexible space absorbs any width beyond the budget, keeping
+  // the grid anchored to the right padding edge.
+  row.addSpacer();
 
   const right = row.addStack();
   right.layoutVertically();
@@ -537,17 +554,19 @@ function buildMedium(data, now, label) {
           const col = snsRow.addStack();
           col.layoutVertically();
           col.centerAlignContent();
+          // Fixed column width and no flexible spacers: flexible
+          // spacers here let each column expand past the cell and
+          // clipped the Threads badge at the right edge.
+          col.size = new Size(LAYOUT.snsColumnWidth, 0);
           addText(col, sns.icon, FONT.snsIcon, sns.color, "medium");
           const badgeRow = col.addStack();
           badgeRow.layoutHorizontally();
           badgeRow.centerAlignContent();
-          badgeRow.addSpacer();
           addBadge(
             badgeRow, sns,
             LAYOUT.snsBadgeSize, LAYOUT.snsBadgeFont,
             LAYOUT.snsBadgeExtraCharWidth
           );
-          badgeRow.addSpacer();
         });
       } else if (cell.badge) {
         // Badge only (no label), centred in the cell so the
