@@ -14,9 +14,12 @@
 //     followers delta -> /social  sleep           -> Health app
 //     No icons or labels at all (owner's choice 2026-12-19):
 //     the numbers alone, as large as the cells allow. The
-//     reactions cell shows its count only as a big badge centred
-//     in the cell, like an app icon badge: red when there are
-//     reactions, grey "0" at zero, grey "—" when unknown. Unread
+//     reactions cell shows per-SNS icon + count badges
+//     (X / Instagram / Threads, owner's request 2026-12-19:
+//     the single batch total was not realtime enough to mean
+//     much): red when positive, grey "0" at zero, grey "—"
+//     when unknown. Until social-gas serves the split, it
+//     falls back to the single total badge. Unread
 //     SNS notifications (reader.snsUnread) are no longer badged
 //     here; the small widget still appends them.
 //   Medium right bottom = Gemini / Dot / Claude duet icons only
@@ -99,6 +102,7 @@ const FONT = {
   weather: 26,
   eventLine: 12.5,
   cellValue: 40,
+  snsIcon: 15,
   appIcon: 44,
   smallDate: 14,
   smallWeather: 26,
@@ -126,6 +130,10 @@ const LAYOUT = {
   gridRowGap: 6,
   badgeCellSpacer: 3,
   badgeExtraCharWidth: 7,
+  snsBadgeSize: 20,
+  snsBadgeFont: 13,
+  snsBadgeExtraCharWidth: 4,
+  snsColumnGap: 2,
   headerWeatherGap: 4,
   weatherEventsGap: 4,
   eventLimit: 6,
@@ -264,6 +272,36 @@ function reactionBadge(data) {
   return { text: count > 99 ? "99+" : String(count), muted: false };
 }
 
+// Per-SNS reaction badges: X / Instagram / Threads icon + count.
+// Icons are plain glyphs (𝕏 / ◎ / @) so they render reliably in
+// Scriptable without image assets. Counts come from
+// social.reactionsBySns (social-gas split: X like/retweet/reply/
+// quote, Instagram comments, Threads replies — trailing 24h).
+// Returns null when the split is absent (older social-gas), so
+// the cell can fall back to the single total badge.
+const SNS_REACTION_ICONS = [
+  { key: "x", icon: "𝕏", color: "#f5f5f7" },
+  { key: "instagram", icon: "◎", color: "#ff375f" },
+  { key: "threads", icon: "@", color: "#f5f5f7" },
+];
+function snsReactionBadges(data) {
+  const social = section(data, "social");
+  const split = social && social.reactionsBySns;
+  if (!split || typeof split !== "object") return null;
+  return SNS_REACTION_ICONS.map((sns) => {
+    const value = split[sns.key];
+    if (!isNum(value)) {
+      return { key: sns.key, icon: sns.icon, color: sns.color, text: "—", muted: true };
+    }
+    const count = Math.round(value);
+    return {
+      key: sns.key, icon: sns.icon, color: sns.color,
+      text: count <= 0 ? "0" : count > 99 ? "99+" : String(count),
+      muted: count <= 0,
+    };
+  });
+}
+
 // The 2x2 grid at the top right of the medium widget.
 // Returns two rows of two cells; each cell is { text, url } and
 // tapping the cell opens url. Null sections read "—". Asset,
@@ -285,6 +323,7 @@ function rightTopCells(data) {
         text: "",
         url: "https://freddiefujiwara.com/reader",
         badge: reactionBadge(data),
+        snsBadges: snsReactionBadges(data),
       },
     ],
     [
@@ -360,11 +399,17 @@ function resolveDisplayData(fetched, cached) {
   return { data: EMPTY_DATA, source: "empty", label: "未取得" };
 }
 
-// Refresh hopes at the owner's morning/noon/evening rhythm,
-// matching the social perf RSS slots (06:00 / 12:30 / 20:30
-// JST). iOS decides the actual reload timing; refreshAfterDate
-// is only a hint, so the widget may update earlier or later.
-const REFRESH_SLOTS_JST = [[6, 0], [12, 30], [20, 30]];
+// Refresh hopes hourly from 06:00 to 23:00 JST (owner's
+// request 2026-12-19 for more realtime reaction badges; was
+// 06:00 / 12:30 / 20:30). Reactions are now collected every
+// 15 minutes in social-gas, so an hourly hope bounds the
+// display delay at ~1h + collection instead of half a day.
+// iOS decides the actual reload timing and budgets widget
+// refreshes; refreshAfterDate is only a hint, so the widget
+// may update earlier or later, and asking hourly does not
+// guarantee hourly. Night hours are skipped to save the
+// budget for waking hours.
+const REFRESH_SLOTS_JST = Array.from({ length: 18 }, (_, i) => [6 + i, 0]);
 function nextRefreshDate(now) {
   const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
   let next = null;
@@ -406,19 +451,20 @@ const BADGE = {
 
 // Draw the badge into `parent` (a horizontal stack). A wider pill
 // for two or more characters so "12" and "99+" still fit.
-function addBadge(parent, badgeInfo) {
+function addBadge(parent, badgeInfo, size, font, extraCharWidth) {
   const text = typeof badgeInfo === "string" ? badgeInfo : badgeInfo.text;
+  const badgeSize = size || BADGE.size;
   const badge = parent.addStack();
   badge.backgroundColor = new Color(
     badgeInfo && badgeInfo.muted ? BADGE.mutedColor : BADGE.color
   );
-  badge.cornerRadius = BADGE.size / 2;
-  const width = text.length <= 1 ? BADGE.size
-    : BADGE.size + (text.length - 1) * LAYOUT.badgeExtraCharWidth;
-  badge.size = new Size(width, BADGE.size);
+  badge.cornerRadius = badgeSize / 2;
+  const width = text.length <= 1 ? badgeSize
+    : badgeSize + (text.length - 1) * (extraCharWidth || LAYOUT.badgeExtraCharWidth);
+  badge.size = new Size(width, badgeSize);
   badge.centerAlignContent();
   const t = badge.addText(text);
-  t.font = Font.boldSystemFont(BADGE.font);
+  t.font = Font.boldSystemFont(font || BADGE.font);
   t.textColor = new Color(BADGE.textColor);
   t.lineLimit = 1;
   t.minimumScaleFactor = 0.6;
@@ -480,7 +526,30 @@ function buildMedium(data, now, label) {
       // right side of the widget instead of leaving a gap.
       stack.size = new Size(LAYOUT.gridColumnWidth, 0);
       stack.url = cell.url;
-      if (cell.badge) {
+      if (cell.snsBadges) {
+        // Per-SNS icon + count badges filling the cell: three
+        // columns, icon above its count badge.
+        const snsRow = stack.addStack();
+        snsRow.layoutHorizontally();
+        snsRow.centerAlignContent();
+        cell.snsBadges.forEach((sns, j) => {
+          if (j > 0) snsRow.addSpacer(LAYOUT.snsColumnGap);
+          const col = snsRow.addStack();
+          col.layoutVertically();
+          col.centerAlignContent();
+          addText(col, sns.icon, FONT.snsIcon, sns.color, "medium");
+          const badgeRow = col.addStack();
+          badgeRow.layoutHorizontally();
+          badgeRow.centerAlignContent();
+          badgeRow.addSpacer();
+          addBadge(
+            badgeRow, sns,
+            LAYOUT.snsBadgeSize, LAYOUT.snsBadgeFont,
+            LAYOUT.snsBadgeExtraCharWidth
+          );
+          badgeRow.addSpacer();
+        });
+      } else if (cell.badge) {
         // Badge only (no label), centred in the cell so the
         // cell does not look empty next to the big numbers.
         stack.addSpacer(LAYOUT.badgeCellSpacer);
@@ -589,7 +658,7 @@ if (typeof module !== "undefined" && module.exports) {
     API_URL, KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
     APP_LINKS, FONT, LAYOUT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-    smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, formatSignedPercent, formatSignedCount,
+    smallLine, reactionText, snsBadgeText, reactionBadge, snsReactionBadges, SNS_REACTION_ICONS, BADGE, formatSignedPercent, formatSignedCount,
     formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
     addText, addBadge, headerLine, buildMedium, buildSmall,

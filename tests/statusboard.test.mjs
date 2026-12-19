@@ -14,7 +14,7 @@ const {
   API_URL, KEYCHAIN_KEY, EMPTY_DATA,
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
   headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-  smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, FONT, LAYOUT, formatSignedPercent, formatSignedCount,
+  smallLine, reactionText, snsBadgeText, reactionBadge, snsReactionBadges, SNS_REACTION_ICONS, BADGE, FONT, LAYOUT, formatSignedPercent, formatSignedCount,
   formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
   addText, addBadge, headerLine, buildMedium, buildSmall,
@@ -90,7 +90,7 @@ test("rightTopCells builds a 2x2 grid of bare numbers with per-cell tap targets"
   assert.deepEqual(rightTopCells(DUMMY), [
     [
       { text: "-0.2%", url: "https://freddiefujiwara.com/asset" },
-      { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
+      { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false }, snsBadges: null },
     ],
     [
       { text: "-3", url: "https://freddiefujiwara.com/social" },
@@ -142,7 +142,7 @@ test("the reactions count is the badge only, with no label or value line", () =>
   const cells = rightTopCells(DUMMY).flat();
   const withBadge = cells.filter((c) => c.badge);
   assert.deepEqual(withBadge, [
-    { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false } },
+    { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false }, snsBadges: null },
   ]);
   // The badge follows social.reactions, not reader.snsUnread.
   const other = { ...DUMMY, reader: { unread: 42, snsUnread: 9 } };
@@ -157,6 +157,31 @@ test("reactionBadge is red when positive, grey 0 / — otherwise", () => {
   assert.deepEqual(reactionBadge({ social: null }), { text: "—", muted: true });
   assert.deepEqual(reactionBadge(EMPTY_DATA), { text: "—", muted: true });
   assert.deepEqual(reactionBadge(null), { text: "—", muted: true });
+});
+
+test("snsReactionBadges splits X / Instagram / Threads, null without split", () => {
+  const data = {
+    social: { reactions: 5, reactionsBySns: { x: 2, instagram: 0, threads: 3 } },
+  };
+  assert.deepEqual(snsReactionBadges(data), [
+    { key: "x", icon: "𝕏", color: "#f5f5f7", text: "2", muted: false },
+    { key: "instagram", icon: "◎", color: "#ff375f", text: "0", muted: true },
+    { key: "threads", icon: "@", color: "#f5f5f7", text: "3", muted: false },
+  ]);
+  assert.equal(SNS_REACTION_ICONS.length, 3);
+  // Missing fields read grey —, counts cap at 99+.
+  const partial = snsReactionBadges({
+    social: { reactionsBySns: { x: 150, instagram: null } },
+  });
+  assert.deepEqual(partial.map((b) => b.text), ["99+", "—", "—"]);
+  assert.deepEqual(partial.map((b) => b.muted), [false, true, true]);
+  // No split yet (older social-gas): null, cell falls back.
+  assert.equal(snsReactionBadges(DUMMY), null);
+  assert.equal(snsReactionBadges({ social: { reactionsBySns: null } }), null);
+  assert.equal(snsReactionBadges({ social: null }), null);
+  assert.equal(snsReactionBadges(null), null);
+  const cells = rightTopCells(data);
+  assert.equal(cells[0][1].snsBadges.length, 3);
 });
 
 test("right-top numbers are maximal and events show up to six lines", () => {
@@ -217,6 +242,12 @@ test("layout constants keep padding and size budgets", () => {
   const badgeWidth = BADGE.size + 2 * LAYOUT.badgeExtraCharWidth;
   assert.ok(badgeWidth <= LAYOUT.gridColumnWidth);
   assert.ok(BADGE.size + 2 * LAYOUT.badgeCellSpacer <= FONT.cellValue * lh);
+  // Three per-SNS icon+badge columns fit the cell width and the
+  // 40pt row height (icon line + mini badge).
+  const snsWidth = 3 * (LAYOUT.snsBadgeSize + 2 * LAYOUT.snsBadgeExtraCharWidth)
+    + 2 * LAYOUT.snsColumnGap;
+  assert.ok(snsWidth <= LAYOUT.gridColumnWidth, `sns badges ${snsWidth} > cell`);
+  assert.ok(FONT.snsIcon * lh + LAYOUT.snsBadgeSize <= FONT.cellValue * lh);
 
   // The longest cell value ("+12.3%", 6 chars at an estimated
   // 0.55em per glyph) fits the column once minimumScaleFactor
@@ -379,14 +410,14 @@ test("setup script saves the token under the same Keychain key", () => {
   assert.ok(!widget.includes("?token=") || widget.includes("?token=${encodeURIComponent(token)}"));
 });
 
-test("nextRefreshDate aims at the next 06:00/12:30/20:30 JST slot", () => {
+test("nextRefreshDate aims at the next hourly 06:00-23:00 JST slot", () => {
   const iso = (d) => d.toISOString();
   // 05:00 JST -> same day 06:00 JST
   assert.equal(iso(nextRefreshDate(new Date("2030-01-02T05:00:00+09:00"))), "2030-01-01T21:00:00.000Z");
-  // 10:00 JST -> 12:30 JST
-  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T10:00:00+09:00"))), "2030-01-02T03:30:00.000Z");
-  // 21:00 JST -> next day 06:00 JST
-  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T21:00:00+09:00"))), "2030-01-02T21:00:00.000Z");
+  // 10:30 JST -> 11:00 JST
+  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T10:30:00+09:00"))), "2030-01-02T02:00:00.000Z");
+  // 23:30 JST -> next day 06:00 JST (night skipped)
+  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T23:30:00+09:00"))), "2030-01-02T21:00:00.000Z");
 });
 
 // ------------------------------------------------------------------
@@ -498,6 +529,22 @@ test("buildMedium with empty data and a cache label still draws", () => {
   assert.ok(!texts.includes("📈"));
   // Muted badge for an unknown reaction count.
   assert.ok(texts.includes("—"));
+});
+
+test("buildMedium draws per-SNS icon badges when the split exists", () => {
+  installDrawingMocks();
+  const now = new Date("2030-01-01T09:00:00+09:00");
+  const data = {
+    ...DUMMY,
+    social: {
+      ...DUMMY.social,
+      reactionsBySns: { x: 2, instagram: 1, threads: 2 },
+    },
+  };
+  const texts = collectTexts(buildMedium(data, now, ""));
+  for (const expected of ["𝕏", "◎", "@", "2", "1"]) {
+    assert.ok(texts.includes(expected), `${expected} shown`);
+  }
 });
 
 test("buildSmall draws date, weather and the numbers line", () => {
