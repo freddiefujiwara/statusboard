@@ -220,11 +220,16 @@ test("layout constants keep padding and size budgets", () => {
   assert.ok(spad.top >= 14 && spad.left >= 16 && spad.right >= 16 && spad.bottom >= 14);
 
   const ref = LAYOUT.referenceMedium;
-  // Width: padding + a usable left column + spacer + the 2x2 grid.
+  // Width: padding + the fixed left column + spacer + the 2x2
+  // grid. Every part is fixed-width in the drawing code, so this
+  // sum is the real minimum width; it must fit the narrower
+  // 364pt reference (2026-12-19: the Threads badge clipped at
+  // the right edge when the columns could expand past budget).
   const width =
-    pad.left + pad.right + LAYOUT.leftColumnMinWidth + LAYOUT.columnSpacer +
+    pad.left + pad.right + LAYOUT.leftColumnWidth + LAYOUT.columnSpacer +
     2 * LAYOUT.gridColumnWidth + LAYOUT.gridColumnGap;
   assert.ok(width <= ref.width, `width budget ${width} > ${ref.width}`);
+  assert.ok(ref.width <= 364, `reference width ${ref.width} > 364`);
 
   // Height, estimating line height as 1.15x the font size.
   const lh = 1.15;
@@ -242,11 +247,14 @@ test("layout constants keep padding and size budgets", () => {
   const badgeWidth = BADGE.size + 2 * LAYOUT.badgeExtraCharWidth;
   assert.ok(badgeWidth <= LAYOUT.gridColumnWidth);
   assert.ok(BADGE.size + 2 * LAYOUT.badgeCellSpacer <= FONT.cellValue * lh);
-  // Three per-SNS icon+badge columns fit the cell width and the
-  // 40pt row height (icon line + mini badge).
-  const snsWidth = 3 * (LAYOUT.snsBadgeSize + 2 * LAYOUT.snsBadgeExtraCharWidth)
-    + 2 * LAYOUT.snsColumnGap;
+  // Three fixed-width per-SNS icon+badge columns fit the cell
+  // width and the 40pt row height (icon line + mini badge), and
+  // the widest mini badge ("99+") fits its fixed column.
+  const snsWidth = 3 * LAYOUT.snsColumnWidth + 2 * LAYOUT.snsColumnGap;
   assert.ok(snsWidth <= LAYOUT.gridColumnWidth, `sns badges ${snsWidth} > cell`);
+  const snsBadgeWidth = LAYOUT.snsBadgeSize + 2 * LAYOUT.snsBadgeExtraCharWidth;
+  assert.ok(snsBadgeWidth <= LAYOUT.snsColumnWidth,
+    `sns badge ${snsBadgeWidth} > column ${LAYOUT.snsColumnWidth}`);
   assert.ok(FONT.snsIcon * lh + LAYOUT.snsBadgeSize <= FONT.cellValue * lh);
 
   // The longest cell value ("+12.3%", 6 chars at an estimated
@@ -517,6 +525,9 @@ test("buildMedium draws weather, six events, bare numbers, badge and app row", (
   };
   collectWidths(widget);
   assert.equal(widths.filter((w) => w === LAYOUT.gridColumnWidth).length, 4);
+  // The left column is fixed-width too, so long event titles
+  // cannot push the grid past the right edge.
+  assert.equal(widths.filter((w) => w === LAYOUT.leftColumnWidth).length, 1);
 });
 
 test("buildMedium with empty data and a cache label still draws", () => {
@@ -541,9 +552,27 @@ test("buildMedium draws per-SNS icon badges when the split exists", () => {
       reactionsBySns: { x: 2, instagram: 1, threads: 2 },
     },
   };
-  const texts = collectTexts(buildMedium(data, now, ""));
+  const widget = buildMedium(data, now, "");
+  const texts = collectTexts(widget);
   for (const expected of ["𝕏", "◎", "@", "2", "1"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
+  }
+  // Each SNS column is fixed-width with no flexible spacers
+  // inside it: flexible spacers let the columns expand past the
+  // cell and clipped the Threads badge (2026-12-19).
+  const snsCols = [];
+  const collectSnsCols = (stack) => {
+    if (stack.size && stack.size.width === LAYOUT.snsColumnWidth) snsCols.push(stack);
+    for (const child of stack.children) collectSnsCols(child);
+  };
+  collectSnsCols(widget);
+  assert.equal(snsCols.length, 3);
+  for (const col of snsCols) {
+    assert.ok(!col.spacers.includes(undefined), "no flexible spacer in SNS column");
+    for (const child of col.children) {
+      assert.ok(!child.spacers.includes(undefined),
+        "no flexible spacer in SNS badge row");
+    }
   }
 });
 
