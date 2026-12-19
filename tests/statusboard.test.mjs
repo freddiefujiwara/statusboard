@@ -15,7 +15,7 @@ const {
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
   headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
   smallLine, reactionText, snsBadgeText, reactionBadge, snsReactionBadges, SNS_REACTION_ICONS, BADGE, FONT, LAYOUT, formatSignedPercent, formatSignedCount,
-  formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
+  formatSleep, sleepDateLabel, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
   addText, addBadge, headerLine, buildMedium, buildSmall,
   cachePath, readCache, writeCache, readToken, loadDisplayData,
@@ -94,7 +94,7 @@ test("rightTopCells builds a 2x2 grid of bare numbers with per-cell tap targets"
     ],
     [
       { text: "-3", url: "https://freddiefujiwara.com/social" },
-      { text: "6.0h", url: "x-apple-health://" },
+      { text: "6:00", subtext: "1/1", url: "x-apple-health://" },
     ],
   ]);
   assert.equal(HEALTH_URL, "x-apple-health://");
@@ -109,6 +109,19 @@ test("rightTopCells reads — for null sections, numbers only", () => {
     rightTopCells(null).flat().map((c) => c.text),
     ["—", "", "—", "—"]
   );
+});
+
+test("sleep cell carries its wake date, only with a usable value and date", () => {
+  const sleepCell = (health) => rightTopCells({ health })[1][1];
+  assert.deepEqual(sleepCell({ sleepMinutes: 361, sleepAsOf: "2030-12-18" }),
+    { text: "6:01", subtext: "12/18", url: "x-apple-health://" });
+  // Unknown or malformed date: number alone, no subtext.
+  assert.equal(sleepCell({ sleepMinutes: 361 }).subtext, null);
+  assert.equal(sleepCell({ sleepMinutes: 361, sleepAsOf: "junk" }).subtext, null);
+  // No usable value: a bare — never gets a date.
+  assert.deepEqual(sleepCell({ sleepMinutes: null, sleepAsOf: "2030-12-18" }),
+    { text: "—", subtext: null, url: "x-apple-health://" });
+  assert.equal(sleepCell(null).subtext, null);
 });
 
 test("reactionText no longer falls back to the reader's overall unread", () => {
@@ -193,6 +206,7 @@ test("snsReactionBadges splits X / Instagram / Threads, null without split", () 
 
 test("right-top numbers are maximal and events show up to six lines", () => {
   assert.equal(FONT.cellValue, 40);
+  assert.equal(FONT.cellSubtext, 11);
   assert.equal(FONT.appIcon, 44);
   assert.equal(BADGE.size, 34);
   const now = new Date("2030-01-01T09:00:00+09:00");
@@ -245,9 +259,11 @@ test("layout constants keep padding and size budgets", () => {
     FONT.weather * lh + LAYOUT.weatherEventsGap +
     LAYOUT.eventLimit * (FONT.eventLine * lh + LAYOUT.eventLineGap);
   assert.ok(leftHeight <= ref.height, `left height ${leftHeight} > ${ref.height}`);
+  // Right: two number rows, the gap between them only, the
+  // small sleep-date line under the second row, the app row.
   const rightHeight =
-    pad.top + pad.bottom + 2 * FONT.cellValue * lh + 2 * LAYOUT.gridRowGap +
-    FONT.appIcon * lh;
+    pad.top + pad.bottom + 2 * FONT.cellValue * lh + LAYOUT.gridRowGap +
+    FONT.cellSubtext * lh + FONT.appIcon * lh;
   assert.ok(rightHeight <= ref.height, `right height ${rightHeight} > ${ref.height}`);
 
   // The widest badge ("99+") fits its cell, vertically too.
@@ -271,6 +287,10 @@ test("layout constants keep padding and size budgets", () => {
   const cellTextWidth = 6 * 0.55 * FONT.cellValue * LAYOUT.textMinimumScaleFactor;
   assert.ok(cellTextWidth <= LAYOUT.gridColumnWidth,
     `cell text ${cellTextWidth} > ${LAYOUT.gridColumnWidth}`);
+  // The sleep date subtext ("12/18", 5 chars) fits its cell too.
+  const subtextWidth = 5 * 0.55 * FONT.cellSubtext;
+  assert.ok(subtextWidth <= LAYOUT.gridColumnWidth,
+    `sleep date ${subtextWidth} > ${LAYOUT.gridColumnWidth}`);
 });
 
 test("smallLine shows asset delta and reactions, plus SNS unread when any", () => {
@@ -289,9 +309,29 @@ test("number formatters sign, round, and read — when missing", () => {
   assert.equal(formatSignedCount(-3), "-3");
   assert.equal(formatSignedCount(0), "0");
   assert.equal(formatSignedCount(null), "—");
-  assert.equal(formatSleep(402), "6.7h");
-  assert.equal(formatSleep(360), "6.0h");
+  // Sleep is hours:minutes, like the Health app, so the two
+  // can be compared directly (361 minutes is "6:01", not 6.0h).
+  assert.equal(formatSleep(402), "6:42");
+  assert.equal(formatSleep(361), "6:01");
+  assert.equal(formatSleep(360), "6:00");
+  assert.equal(formatSleep(59), "0:59");
+  assert.equal(formatSleep(600), "10:00");
+  assert.equal(formatSleep(360.6), "6:01");
+  assert.equal(formatSleep(-1), "—");
   assert.equal(formatSleep(null), "—");
+  assert.equal(formatSleep(undefined), "—");
+  // Wake date label: "2030-12-18" -> "12/18", null when unusable.
+  assert.equal(sleepDateLabel("2030-12-18"), "12/18");
+  assert.equal(sleepDateLabel("2030-01-01"), "1/1");
+  assert.equal(sleepDateLabel(null), null);
+  assert.equal(sleepDateLabel(undefined), null);
+  assert.equal(sleepDateLabel(20301218), null);
+  assert.equal(sleepDateLabel(""), null);
+  assert.equal(sleepDateLabel("12/18"), null);
+  assert.equal(sleepDateLabel("2030-00-18"), null);
+  assert.equal(sleepDateLabel("2030-13-18"), null);
+  assert.equal(sleepDateLabel("2030-12-00"), null);
+  assert.equal(sleepDateLabel("2030-12-32"), null);
 });
 
 test("APP_LINKS lists Gemini, Dot and Claude duet with icons and tap targets", () => {
@@ -520,7 +560,7 @@ test("buildMedium draws weather, six events, bare numbers, badge and app row", (
     assert.ok(texts.some((t) => t.includes(`予定${h}`)), `event ${h} shown`);
   }
   assert.ok(!texts.some((t) => t.includes("予定16")), "seventh event dropped");
-  for (const expected of ["-0.2%", "-3", "6.0h", "5", "✦", "●", "✳"]) {
+  for (const expected of ["-0.2%", "-3", "6:00", "1/1", "5", "✦", "●", "✳"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
   }
   assert.equal(widget.url, CALENDAR_URL);
