@@ -420,17 +420,20 @@ function resolveDisplayData(fetched, cached) {
   return { data: EMPTY_DATA, source: "empty", label: "未取得" };
 }
 
-// Refresh hopes hourly from 06:00 to 23:00 JST (owner's
-// request 2026-12-19 for more realtime reaction badges; was
-// 06:00 / 12:30 / 20:30). Reactions are now collected every
-// 15 minutes in social-gas, so an hourly hope bounds the
-// display delay at ~1h + collection instead of half a day.
-// iOS decides the actual reload timing and budgets widget
-// refreshes; refreshAfterDate is only a hint, so the widget
-// may update earlier or later, and asking hourly does not
-// guarantee hourly. Night hours are skipped to save the
-// budget for waking hours.
-const REFRESH_SLOTS_JST = Array.from({ length: 18 }, (_, i) => [6 + i, 0]);
+// Refresh hopes hourly, around the clock (owner's request
+// 2026-12-19 for more realtime reaction badges; was
+// 06:00 / 12:30 / 20:30, then hourly 06:00-23:00).
+// Reactions are collected every 30 minutes in social-gas,
+// so an hourly hope bounds the display delay at ~1h +
+// collection. The night gap was dropped on 2026-12-20:
+// with no hope between 23:00 and 06:00 the badges stayed
+// frozen at the previous evening's values all night, even
+// though collection kept running. iOS decides the actual
+// reload timing and budgets widget refreshes;
+// refreshAfterDate is only a hint, so the widget may
+// update earlier or later, and asking hourly does not
+// guarantee hourly.
+const REFRESH_SLOTS_JST = Array.from({ length: 24 }, (_, i) => [i, 0]);
 function nextRefreshDate(now) {
   const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
   let next = null;
