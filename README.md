@@ -13,10 +13,8 @@ count badge each, red when positive, grey "0" at zero, grey
 "—" when unknown; falls back to the single `social.reactions`
 total badge until social-gas serves the split), follower
 delta (`social.followersDelta`), and sleep
-(`health.sleepMinutes`, shown as hours:minutes like the Health
-app, with its wake date `health.sleepAsOf` in small type under
-it so it is not compared against the wrong day), each cell
-tapping through to the matching app (/asset, /social, and the Health
+(`health.sleepMinutes`, shown in hours), each cell tapping
+through to the matching app (/asset, /social, and the Health
 app; each per-SNS reaction badge opens its own app — X via
 `twitter://timeline`, Instagram via `instagram://`, Threads via
 `barcelona://mainfeed`, none of them officially documented —
