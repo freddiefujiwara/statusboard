@@ -10,8 +10,9 @@
 //     heading so one more line fits), tapping through to
 //     Google Calendar.
 //   Medium right top = 2x2 grid, each cell taps through to its app:
-//     asset delta -> /asset       reactions       -> /reader
+//     asset delta -> /asset       reactions -> each SNS app
 //     followers delta -> /social  sleep           -> Health app
+//     (the reactions fallback total badge taps through to /reader)
 //     No icons or labels at all (owner's choice 2026-12-19):
 //     the numbers alone, as large as the cells allow. The
 //     reactions cell shows per-SNS icon + count badges
@@ -290,10 +291,19 @@ function reactionBadge(data) {
 // quote, Instagram comments, Threads replies — trailing 24h).
 // Returns null when the split is absent (older social-gas), so
 // the cell can fall back to the single total badge.
+// Each column taps through to its own app (owner's request
+// 2026-12-19). URL schemes checked on the web 2026-12-19; none
+// is officially documented, so any may stop working after an
+// app update — verify on device:
+// - X: the app kept the twitter:// scheme after the rename;
+//   twitter://timeline is reported to open the home timeline.
+// - Instagram: instagram:// is reported to open the app.
+// - Threads: barcelona://mainfeed is the al:ios:url Threads'
+//   own site publishes in its page metadata.
 const SNS_REACTION_ICONS = [
-  { key: "x", icon: "𝕏", color: "#f5f5f7" },
-  { key: "instagram", icon: "◎", color: "#ff375f" },
-  { key: "threads", icon: "@", color: "#f5f5f7" },
+  { key: "x", icon: "𝕏", color: "#f5f5f7", url: "twitter://timeline" },
+  { key: "instagram", icon: "◎", color: "#ff375f", url: "instagram://" },
+  { key: "threads", icon: "@", color: "#f5f5f7", url: "barcelona://mainfeed" },
 ];
 function snsReactionBadges(data) {
   const social = section(data, "social");
@@ -302,11 +312,11 @@ function snsReactionBadges(data) {
   return SNS_REACTION_ICONS.map((sns) => {
     const value = split[sns.key];
     if (!isNum(value)) {
-      return { key: sns.key, icon: sns.icon, color: sns.color, text: "—", muted: true };
+      return { key: sns.key, icon: sns.icon, color: sns.color, url: sns.url, text: "—", muted: true };
     }
     const count = Math.round(value);
     return {
-      key: sns.key, icon: sns.icon, color: sns.color,
+      key: sns.key, icon: sns.icon, color: sns.color, url: sns.url,
       text: count <= 0 ? "0" : count > 99 ? "99+" : String(count),
       muted: count <= 0,
     };
@@ -558,6 +568,8 @@ function buildMedium(data, now, label) {
           // spacers here let each column expand past the cell and
           // clipped the Threads badge at the right edge.
           col.size = new Size(LAYOUT.snsColumnWidth, 0);
+          // Each SNS column opens its own app, not /reader.
+          col.url = sns.url;
           addText(col, sns.icon, FONT.snsIcon, sns.color, "medium");
           const badgeRow = col.addStack();
           badgeRow.layoutHorizontally();
