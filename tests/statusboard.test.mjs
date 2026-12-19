@@ -164,11 +164,18 @@ test("snsReactionBadges splits X / Instagram / Threads, null without split", () 
     social: { reactions: 5, reactionsBySns: { x: 2, instagram: 0, threads: 3 } },
   };
   assert.deepEqual(snsReactionBadges(data), [
-    { key: "x", icon: "𝕏", color: "#f5f5f7", text: "2", muted: false },
-    { key: "instagram", icon: "◎", color: "#ff375f", text: "0", muted: true },
-    { key: "threads", icon: "@", color: "#f5f5f7", text: "3", muted: false },
+    { key: "x", icon: "𝕏", color: "#f5f5f7", url: "twitter://timeline", text: "2", muted: false },
+    { key: "instagram", icon: "◎", color: "#ff375f", url: "instagram://", text: "0", muted: true },
+    { key: "threads", icon: "@", color: "#f5f5f7", url: "barcelona://mainfeed", text: "3", muted: false },
   ]);
   assert.equal(SNS_REACTION_ICONS.length, 3);
+  // Each badge taps through to its own app; the fallback total
+  // badge cell still taps through to /reader.
+  assert.deepEqual(
+    SNS_REACTION_ICONS.map((sns) => sns.url),
+    ["twitter://timeline", "instagram://", "barcelona://mainfeed"]
+  );
+  assert.equal(rightTopCells(data)[0][1].url, "https://freddiefujiwara.com/reader");
   // Missing fields read grey —, counts cap at 99+.
   const partial = snsReactionBadges({
     social: { reactionsBySns: { x: 150, instagram: null } },
@@ -567,6 +574,11 @@ test("buildMedium draws per-SNS icon badges when the split exists", () => {
   };
   collectSnsCols(widget);
   assert.equal(snsCols.length, 3);
+  // Each SNS column opens its own app.
+  assert.deepEqual(
+    snsCols.map((col) => col.url),
+    ["twitter://timeline", "instagram://", "barcelona://mainfeed"]
+  );
   for (const col of snsCols) {
     assert.ok(!col.spacers.includes(undefined), "no flexible spacer in SNS column");
     for (const child of col.children) {

@@ -14,8 +14,11 @@ count badge each, red when positive, grey "0" at zero, grey
 total badge until social-gas serves the split), follower
 delta (`social.followersDelta`), and sleep
 (`health.sleepMinutes`, shown in hours), each cell tapping
-through to the matching app (/asset, /reader, /social, and the
-Health app). There are no icons or labels: the numbers alone,
+through to the matching app (/asset, /social, and the Health
+app; each per-SNS reaction badge opens its own app — X via
+`twitter://timeline`, Instagram via `instagram://`, Threads via
+`barcelona://mainfeed`, none of them officially documented —
+and the fallback total badge opens /reader). There are no icons or labels: the numbers alone,
 at 40pt, fill each cell so the right side has no gaps. The weather line shows the rain chance as a bare
 percentage. The bottom right is an icon row (✦ Gemini, ● Dot,
 ✳ Claude duet) where each item opens its app (Gemini opens via
