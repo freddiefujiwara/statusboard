@@ -7,9 +7,11 @@ at the top left, tapping through to the Yahoo! Weather app, and
 upcoming events (today and tomorrow, nearest first, up to six, with
 no heading) at the bottom left, tapping through to Google Calendar.
 At the top right, a 2x2 grid shows the asset delta
-(`asset.deltaPercent`), reactions (`social.reactions`, shown only
-as a big badge centred in its cell with no label: red when
-positive, grey "0" at zero, grey "—" when unknown), follower
+(`asset.deltaPercent`), per-SNS reactions
+(`social.reactionsBySns`: 𝕏 / ◎ Instagram / @ Threads icon +
+count badge each, red when positive, grey "0" at zero, grey
+"—" when unknown; falls back to the single `social.reactions`
+total badge until social-gas serves the split), follower
 delta (`social.followersDelta`), and sleep
 (`health.sleepMinutes`, shown in hours), each cell tapping
 through to the matching app (/asset, /reader, /social, and the
