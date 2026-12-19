@@ -7,17 +7,22 @@ at the top left, tapping through to the Yahoo! Weather app, and
 upcoming events (today and tomorrow, nearest first, up to six, with
 no heading) at the bottom left, tapping through to Google Calendar.
 At the top right, a 2x2 grid shows the asset delta
-(`asset.deltaPercent`), reactions (`social.reactions`, shown only
-as a big badge centred in its cell with no label: red when
-positive, grey "0" at zero, grey "—" when unknown), follower
+(`asset.deltaPercent`), per-SNS reactions
+(`social.reactionsBySns`: 𝕏 / ◎ Instagram / @ Threads icon +
+count badge each, red when positive, grey "0" at zero, grey
+"—" when unknown; falls back to the single `social.reactions`
+total badge until social-gas serves the split), follower
 delta (`social.followersDelta`), and sleep
 (`health.sleepMinutes`, shown as hours:minutes like the Health
 app, with its wake date `health.sleepAsOf` in small type under
 it so it is not compared against the wrong day), each cell
-tapping through to the matching app (/asset, /reader, /social,
-and the Health app). There are no icons or labels: the numbers
-alone, at 40pt, fill each cell so the right side has no gaps.
-The weather line shows the rain chance as a bare percentage. The bottom right is an icon row (✦ Gemini, ● Dot,
+tapping through to the matching app (/asset, /social, and the Health
+app; each per-SNS reaction badge opens its own app — X via
+`twitter://timeline`, Instagram via `instagram://`, Threads via
+`barcelona://mainfeed`, none of them officially documented —
+and the fallback total badge opens /reader). There are no icons or labels: the numbers alone,
+at 40pt, fill each cell so the right side has no gaps. The weather line shows the rain chance as a bare
+percentage. The bottom right is an icon row (✦ Gemini, ● Dot,
 ✳ Claude duet) where each item opens its app (Gemini opens via
 googlegemini://; it did not open anything earlier only because the
 Gemini app was uninstalled, found 2026-12-17, and the app has been
