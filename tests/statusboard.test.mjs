@@ -425,14 +425,16 @@ test("setup script saves the token under the same Keychain key", () => {
   assert.ok(!widget.includes("?token=") || widget.includes("?token=${encodeURIComponent(token)}"));
 });
 
-test("nextRefreshDate aims at the next hourly 06:00-23:00 JST slot", () => {
+test("nextRefreshDate aims at the next hourly JST slot, around the clock", () => {
   const iso = (d) => d.toISOString();
   // 05:00 JST -> same day 06:00 JST
   assert.equal(iso(nextRefreshDate(new Date("2030-01-02T05:00:00+09:00"))), "2030-01-01T21:00:00.000Z");
   // 10:30 JST -> 11:00 JST
   assert.equal(iso(nextRefreshDate(new Date("2030-01-02T10:30:00+09:00"))), "2030-01-02T02:00:00.000Z");
-  // 23:30 JST -> next day 06:00 JST (night skipped)
-  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T23:30:00+09:00"))), "2030-01-02T21:00:00.000Z");
+  // 23:30 JST -> next day 00:00 JST (no night gap)
+  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T23:30:00+09:00"))), "2030-01-02T15:00:00.000Z");
+  // 03:11 JST -> same day 04:00 JST
+  assert.equal(iso(nextRefreshDate(new Date("2030-01-02T03:11:00+09:00"))), "2030-01-01T19:00:00.000Z");
 });
 
 // ------------------------------------------------------------------
