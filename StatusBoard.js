@@ -13,7 +13,11 @@
 //     asset delta -> /asset       reactions       -> /reader
 //     followers delta -> /social  sleep           -> Health app
 //     No icons or labels at all (owner's choice 2026-12-19):
-//     the numbers alone, as large as the cells allow. The
+//     the numbers alone, as large as the cells allow. Sleep is
+//     the one exception: it reads as hours:minutes ("6:01", to
+//     compare directly with the Health app) with its wake date
+//     ("12/18") in small type under it, because without the
+//     date it was compared against the wrong day (2026-12-19). The
 //     reactions cell shows its count only as a big badge centred
 //     in the cell, like an app icon badge: red when there are
 //     reactions, grey "0" at zero, grey "—" when unknown. Unread
@@ -99,6 +103,7 @@ const FONT = {
   weather: 26,
   eventLine: 12.5,
   cellValue: 40,
+  cellSubtext: 11,
   appIcon: 44,
   smallDate: 14,
   smallWeather: 26,
@@ -123,7 +128,10 @@ const LAYOUT = {
   leftColumnMinWidth: 140,
   gridColumnWidth: 96,
   gridColumnGap: 8,
-  gridRowGap: 6,
+  // Between the two grid rows only (not after the second row).
+  // 6 -> 3 on 2026-12-19 to pay for the sleep date line under
+  // the sleep number without shrinking the 40pt numbers.
+  gridRowGap: 3,
   badgeCellSpacer: 3,
   badgeExtraCharWidth: 7,
   headerWeatherGap: 4,
@@ -169,10 +177,27 @@ function formatSignedCount(value) {
   return rounded > 0 ? `+${rounded}` : `${rounded}`;
 }
 
-// Sleep minutes as hours with one decimal ("6.7h"), or "—".
+// Sleep minutes as hours:minutes ("6:01"), matching how the
+// Health app shows it, or "—" when missing. Rounded to the
+// nearest minute first so 361 minutes reads "6:01", not "6:1".
 function formatSleep(sleepMinutes) {
-  if (!isNum(sleepMinutes)) return "—";
-  return `${(sleepMinutes / 60).toFixed(1)}h`;
+  if (!isNum(sleepMinutes) || sleepMinutes < 0) return "—";
+  const total = Math.round(sleepMinutes);
+  const minutes = String(total % 60).padStart(2, "0");
+  return `${Math.floor(total / 60)}:${minutes}`;
+}
+
+// The sleep wake date ("2026-12-18") as a short "12/18" label
+// shown under the sleep number, or null when there is no usable
+// date (missing, not a string, or out of range).
+function sleepDateLabel(sleepAsOf) {
+  if (typeof sleepAsOf !== "string") return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(sleepAsOf);
+  if (!match) return null;
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return `${month}/${day}`;
 }
 
 // The weather line shown at the top left: icon, min/max, rain
@@ -268,7 +293,10 @@ function reactionBadge(data) {
 // Returns two rows of two cells; each cell is { text, url } and
 // tapping the cell opens url. Null sections read "—". Asset,
 // followers and sleep are the bare number, with no icon or
-// text label. The reactions cell has no label or value line:
+// text label; the sleep cell also carries `subtext`, its wake
+// date as "12/18" (null when the date or the value is unknown,
+// so a bare "—" never gets a date). The reactions cell has no
+// label or value line:
 // its count is the `badge` ({ text, muted }), centred in the
 // cell and sized to match the numbers around it.
 function rightTopCells(data) {
@@ -294,6 +322,9 @@ function rightTopCells(data) {
       },
       {
         text: formatSleep(health && health.sleepMinutes),
+        subtext: formatSleep(health && health.sleepMinutes) !== "—"
+          ? sleepDateLabel(health.sleepAsOf)
+          : null,
         url: HEALTH_URL,
       },
     ],
@@ -467,7 +498,7 @@ function buildMedium(data, now, label) {
 
   const rightTop = right.addStack();
   rightTop.layoutVertically();
-  for (const cells of rightTopCells(data)) {
+  rightTopCells(data).forEach((cells, rowIndex) => {
     const gridRow = rightTop.addStack();
     gridRow.layoutHorizontally();
     cells.forEach((cell, i) => {
@@ -493,10 +524,19 @@ function buildMedium(data, now, label) {
         stack.addSpacer(LAYOUT.badgeCellSpacer);
       } else {
         addText(stack, cell.text, FONT.cellValue, "#64d2ff", "medium");
+        if (cell.subtext) {
+          // Small wake date at the cell's bottom right, under
+          // the sleep number; the flexible spacer before the
+          // app row absorbs its height (see gridRowGap).
+          const subRow = stack.addStack();
+          subRow.layoutHorizontally();
+          subRow.addSpacer();
+          addText(subRow, cell.subtext, FONT.cellSubtext, "#aeaeb2", "medium");
+        }
       }
     });
-    rightTop.addSpacer(LAYOUT.gridRowGap);
-  }
+    if (rowIndex === 0) rightTop.addSpacer(LAYOUT.gridRowGap);
+  });
 
   // Flexible space pushes the app row to the bottom, so the
   // right side is filled evenly instead of gapping in the middle.
@@ -590,7 +630,7 @@ if (typeof module !== "undefined" && module.exports) {
     APP_LINKS, FONT, LAYOUT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
     smallLine, reactionText, snsBadgeText, reactionBadge, BADGE, formatSignedPercent, formatSignedCount,
-    formatSleep, isValidPayload, parseCachedPayload, generatedAtLabel,
+    formatSleep, sleepDateLabel, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
     addText, addBadge, headerLine, buildMedium, buildSmall,
     cachePath, readCache, writeCache, readToken, loadDisplayData,
