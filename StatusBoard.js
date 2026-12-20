@@ -6,7 +6,8 @@
 //   Medium left top    = date pill (SUN 20) beside the weather
 //     icon / min-max temp / rain chance, tapping through to
 //     the Yahoo! Weather app.
-//   Medium left bottom = "予定" heading with the shown count,
+//   Medium left bottom = "予定" heading (no count; owner
+//     asked to drop the "08" on 2026-12-20),
 //     then upcoming events (starting at or after now, through
 //     the next 30 days, nearest first, eight lines as before),
 //     tapping through to Google Calendar. Tomorrow reads 明日,
@@ -693,16 +694,9 @@ function buildMedium(data, now, label) {
   calendarStack.url = CALENDAR_URL;
   const lines = eventLines(data && data.events, now);
   if (lines.length > 0 && lines[0] !== "—") {
-    // Heading with the shown count, after the reference image.
-    const heading = calendarStack.addStack();
-    heading.layoutHorizontally();
-    heading.size = new Size(LAYOUT.leftColumnWidth, 0);
-    addText(heading, "予定", FONT.eventHeading, THEME.muted, "medium");
-    heading.addSpacer();
-    addText(
-      heading, String(lines.length).padStart(2, "0"),
-      FONT.eventHeading, THEME.muted, "medium"
-    );
+    // Heading only; the shown count ("08") was dropped at the
+    // owner's request on 2026-12-20.
+    addText(calendarStack, "予定", FONT.eventHeading, THEME.muted, "medium");
     calendarStack.addSpacer(LAYOUT.eventHeadingGap);
   }
   for (const ev of lines) {
@@ -825,9 +819,15 @@ function buildMedium(data, now, label) {
     const pill = addCard(
       appRow, LAYOUT.appPillWidth, LAYOUT.appPillHeight, app.pill
     );
-    pill.layoutVertically();
+    // Centre the icon in its pill with flexible spacers on
+    // both sides (owner's request 2026-12-20); alignment
+    // alone left the icons hugging the left edge on device.
+    pill.layoutHorizontally();
+    pill.centerAlignContent();
     pill.url = app.url;
+    pill.addSpacer();
     addText(pill, appIconLabel(app), FONT.appIcon, app.color, "medium");
+    pill.addSpacer();
   });
 
   return w;

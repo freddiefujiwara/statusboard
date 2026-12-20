@@ -7,7 +7,7 @@ blue-grey background with rounded cards and thin borders. At the
 top left, a date pill (for example "SUN 20") sits beside the
 weather (icon, min/max temperature, rain chance as a bare
 percentage in accent colour), tapping through to the Yahoo!
-Weather app. Below it, a "予定" heading with the shown count
+Weather app. Below it, a "予定" heading (no count)
 precedes upcoming events (starting at or after now, through the
 next 30 days via `events.upcoming`, nearest first, up to eight as
 before, with tomorrow prefixed 明日 and later days carrying their

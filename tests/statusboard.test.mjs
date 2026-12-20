@@ -639,7 +639,7 @@ test("buildMedium draws date pill, weather, heading, eight events, cards and app
   assert.ok(texts.includes("☁️ 5°/12°"));
   assert.ok(texts.includes("20%"));
   assert.ok(texts.includes("予定"), "events heading shown");
-  assert.ok(texts.includes("08"), "shown event count in heading");
+  assert.ok(!texts.includes("08"), "no shown event count in heading");
   for (const h of [10, 11, 12, 13, 14, 15, 16, 17]) {
     assert.ok(texts.some((t) => t.includes(`予定${h}`)), `event ${h} shown`);
   }
@@ -681,9 +681,25 @@ test("buildMedium draws date pill, weather, heading, eight events, cards and app
   collectWideUrls(widget);
   assert.ok(wideUrls.includes("https://freddiefujiwara.com/reader"));
   assert.ok(wideUrls.includes("x-apple-health://"), "sleep card opens Health");
-  // The left column (and its heading row) is fixed-width too,
-  // so long event titles cannot push the cards past the edge.
-  assert.equal(widths.filter((w) => w === LAYOUT.leftColumnWidth).length, 2);
+  // The left column is fixed-width too, so long event titles
+  // cannot push the cards past the edge.
+  assert.equal(widths.filter((w) => w === LAYOUT.leftColumnWidth).length, 1);
+  // Each AI app pill centres its icon with a flexible spacer
+  // on both sides.
+  const appPills = [];
+  const collectAppPills = (stack) => {
+    if (stack.size && stack.size.width === LAYOUT.appPillWidth) {
+      appPills.push(stack);
+    }
+    for (const child of stack.children) collectAppPills(child);
+  };
+  collectAppPills(widget);
+  assert.equal(appPills.length, 3);
+  for (const pill of appPills) {
+    assert.equal(pill.layout, "horizontal");
+    assert.equal(pill.centered, true);
+    assert.deepEqual(pill.spacers, [undefined, undefined]);
+  }
 });
 
 test("buildMedium shows no event line at all when there are no events", () => {
