@@ -14,7 +14,7 @@ const {
   API_URL, KEYCHAIN_KEY, EMPTY_DATA,
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
   headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-  smallLine, reactionText, snsBadgeText, reactionBadge, snsReactionBadges, SNS_REACTION_ICONS, BADGE, FONT, LAYOUT, formatSignedPercent, formatSignedCount,
+  smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, FONT, LAYOUT, formatSignedPercent, formatSignedCount,
   formatSleep, sleepDateLabel, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
   addText, addBadge, headerLine, buildMedium, buildSmall,
@@ -90,7 +90,7 @@ test("rightTopCells builds a 2x2 grid of bare numbers with per-cell tap targets"
   assert.deepEqual(rightTopCells(DUMMY), [
     [
       { text: "-0.2%", url: "https://freddiefujiwara.com/asset" },
-      { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false, clock: true }, snsBadges: null },
+      { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false }, snsBadges: null },
     ],
     [
       { text: "-3", url: "https://freddiefujiwara.com/social" },
@@ -124,82 +124,65 @@ test("sleep cell carries its wake date, only with a usable value and date", () =
   assert.equal(sleepCell(null).subtext, null);
 });
 
-test("reactionText no longer falls back to the reader's overall unread", () => {
-  assert.equal(reactionText(DUMMY), "反応 5");
-  const noSocial = { ...DUMMY, social: null };
-  assert.equal(reactionText(noSocial), "反応 —");
-  const noReactions = {
-    ...DUMMY,
-    social: { followers: 1000, followersDelta: 1, reactions: null },
-  };
-  assert.equal(reactionText(noReactions), "反応 —");
-  assert.equal(reactionText({ social: null, reader: null }), "反応 —");
-});
-
-test("snsBadgeText shows unread SNS notifications, hidden at 0 or when unknown", () => {
-  assert.equal(snsBadgeText(DUMMY), "5");
-  assert.equal(snsBadgeText({ reader: { snsUnread: 1 } }), "1");
-  assert.equal(snsBadgeText({ reader: { snsUnread: 99 } }), "99");
-  assert.equal(snsBadgeText({ reader: { snsUnread: 100 } }), "99+");
-  assert.equal(snsBadgeText({ reader: { snsUnread: 2.4 } }), "2");
-  assert.equal(snsBadgeText({ reader: { snsUnread: 0 } }), null);
-  assert.equal(snsBadgeText({ reader: { snsUnread: -1 } }), null);
-  assert.equal(snsBadgeText({ reader: { snsUnread: null, unread: 42 } }), null);
-  assert.equal(snsBadgeText({ reader: null }), null);
-  assert.equal(snsBadgeText(EMPTY_DATA), null);
-  assert.equal(snsBadgeText(null), null);
+test("snsUnreadText shows the reader SNS unread total, — when unknown", () => {
+  assert.equal(snsUnreadText(DUMMY), "SNS 5");
+  assert.equal(snsUnreadText({ reader: { snsUnread: 0 } }), "SNS 0");
+  assert.equal(snsUnreadText({ reader: { snsUnread: null, unread: 42 } }), "SNS —");
+  assert.equal(snsUnreadText({ reader: null }), "SNS —");
+  assert.equal(snsUnreadText(EMPTY_DATA), "SNS —");
+  assert.equal(snsUnreadText(null), "SNS —");
   assert.equal(BADGE.color, "#ff3b30");
 });
 
-test("the reactions count is the badge only, with no label or value line", () => {
+test("the SNS unread count is the badge only, with no label or value line", () => {
   const cells = rightTopCells(DUMMY).flat();
   const withBadge = cells.filter((c) => c.badge);
   assert.deepEqual(withBadge, [
-    { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false, clock: true }, snsBadges: null },
+    { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false }, snsBadges: null },
   ]);
-  // The badge follows social.reactions, not reader.snsUnread.
-  const other = { ...DUMMY, reader: { unread: 42, snsUnread: 9 } };
-  assert.deepEqual(rightTopCells(other)[0][1].badge, { text: "5", muted: false, clock: true });
+  // The badge follows reader.snsUnread, not social.reactions.
+  const other = { ...DUMMY, social: { ...DUMMY.social, reactions: 9 } };
+  assert.deepEqual(rightTopCells(other)[0][1].badge, { text: "5", muted: false });
 });
 
-test("reactionBadge is red when positive, grey 0 / — otherwise", () => {
-  assert.deepEqual(reactionBadge(DUMMY), { text: "5", muted: false, clock: true });
-  assert.deepEqual(reactionBadge({ social: { reactions: 100 } }), { text: "99+", muted: false, clock: true });
-  assert.deepEqual(reactionBadge({ social: { reactions: 0 } }), { text: "0", muted: true, clock: true });
-  assert.deepEqual(reactionBadge({ social: { reactions: null } }), { text: "—", muted: true, clock: true });
-  assert.deepEqual(reactionBadge({ social: null }), { text: "—", muted: true, clock: true });
-  assert.deepEqual(reactionBadge(EMPTY_DATA), { text: "—", muted: true, clock: true });
-  assert.deepEqual(reactionBadge(null), { text: "—", muted: true, clock: true });
+test("snsUnreadBadge is red when positive, grey 0 / — otherwise, no clock mark", () => {
+  assert.deepEqual(snsUnreadBadge(DUMMY), { text: "5", muted: false });
+  assert.deepEqual(snsUnreadBadge({ reader: { snsUnread: 100 } }), { text: "99+", muted: false });
+  assert.deepEqual(snsUnreadBadge({ reader: { snsUnread: 0 } }), { text: "0", muted: true });
+  assert.deepEqual(snsUnreadBadge({ reader: { snsUnread: null } }), { text: "—", muted: true });
+  assert.deepEqual(snsUnreadBadge({ reader: null }), { text: "—", muted: true });
+  assert.deepEqual(snsUnreadBadge(EMPTY_DATA), { text: "—", muted: true });
+  assert.deepEqual(snsUnreadBadge(null), { text: "—", muted: true });
 });
 
-test("snsReactionBadges splits X / Instagram / Threads, null without split", () => {
+test("snsUnreadBadges splits X / Instagram / Threads, null without split", () => {
   const data = {
-    social: { reactions: 5, reactionsBySns: { x: 2, instagram: 0, threads: 3 } },
+    reader: { snsUnread: 5, snsUnreadBySns: { x: 2, instagram: 0, threads: 3 } },
   };
-  assert.deepEqual(snsReactionBadges(data), [
-    { key: "x", icon: "𝕏", color: "#f5f5f7", url: "twitter://timeline", text: "2", muted: false, clock: true },
-    { key: "instagram", icon: "◎", color: "#ff375f", url: "instagram://", text: "0", muted: true, clock: true },
-    { key: "threads", icon: "@", color: "#f5f5f7", url: "barcelona://mainfeed", text: "3", muted: false, clock: true },
+  assert.deepEqual(snsUnreadBadges(data), [
+    { key: "x", icon: "𝕏", color: "#f5f5f7", url: "twitter://timeline", text: "2", muted: false },
+    { key: "instagram", icon: "◎", color: "#ff375f", url: "instagram://", text: "0", muted: true },
+    { key: "threads", icon: "@", color: "#f5f5f7", url: "barcelona://mainfeed", text: "3", muted: false },
   ]);
-  assert.equal(SNS_REACTION_ICONS.length, 3);
+  assert.equal(SNS_UNREAD_ICONS.length, 3);
   // Each badge taps through to its own app; the fallback total
   // badge cell still taps through to /reader.
   assert.deepEqual(
-    SNS_REACTION_ICONS.map((sns) => sns.url),
+    SNS_UNREAD_ICONS.map((sns) => sns.url),
     ["twitter://timeline", "instagram://", "barcelona://mainfeed"]
   );
   assert.equal(rightTopCells(data)[0][1].url, "https://freddiefujiwara.com/reader");
   // Missing fields read grey —, counts cap at 99+.
-  const partial = snsReactionBadges({
-    social: { reactionsBySns: { x: 150, instagram: null } },
+  const partial = snsUnreadBadges({
+    reader: { snsUnreadBySns: { x: 150, instagram: null } },
   });
   assert.deepEqual(partial.map((b) => b.text), ["99+", "—", "—"]);
   assert.deepEqual(partial.map((b) => b.muted), [false, true, true]);
-  // No split yet (older social-gas): null, cell falls back.
-  assert.equal(snsReactionBadges(DUMMY), null);
-  assert.equal(snsReactionBadges({ social: { reactionsBySns: null } }), null);
-  assert.equal(snsReactionBadges({ social: null }), null);
-  assert.equal(snsReactionBadges(null), null);
+  // No split yet (older reader-gas): null, cell falls back.
+  assert.equal(snsUnreadBadges(DUMMY), null);
+  assert.equal(snsUnreadBadges({ reader: { snsUnreadBySns: null } }), null);
+  assert.equal(snsUnreadBadges({ reader: null }), null);
+  assert.equal(snsUnreadBadges(null), null);
   const cells = rightTopCells(data);
   assert.equal(cells[0][1].snsBadges.length, 3);
 });
@@ -266,20 +249,17 @@ test("layout constants keep padding and size budgets", () => {
     FONT.cellSubtext * lh + FONT.appIcon * lh;
   assert.ok(rightHeight <= ref.height, `right height ${rightHeight} > ${ref.height}`);
 
-  // The widest badge ("◷99+", clock mark included) fits its
-  // cell, vertically too.
-  const badgeWidth = BADGE.size + 2 * LAYOUT.badgeExtraCharWidth +
-    LAYOUT.badgeClockWidth;
+  // The widest badge ("99+") fits its cell, vertically too.
+  const badgeWidth = BADGE.size + 2 * LAYOUT.badgeExtraCharWidth;
   assert.ok(badgeWidth <= LAYOUT.gridColumnWidth);
   assert.ok(BADGE.size + 2 * LAYOUT.badgeCellSpacer <= FONT.cellValue * lh);
   // Three fixed-width per-SNS icon+badge columns fit the cell
   // width and the 40pt row height (icon line + mini badge), and
-  // the widest mini badge ("◷99+", clock included) fits its
-  // fixed column.
+  // the widest mini badge ("99+") fits its fixed column.
   const snsWidth = 3 * LAYOUT.snsColumnWidth + 2 * LAYOUT.snsColumnGap;
   assert.ok(snsWidth <= LAYOUT.gridColumnWidth, `sns badges ${snsWidth} > cell`);
   const snsBadgeWidth = LAYOUT.snsBadgeSize +
-    2 * LAYOUT.snsBadgeExtraCharWidth + LAYOUT.snsBadgeClockWidth;
+    2 * LAYOUT.snsBadgeExtraCharWidth;
   assert.ok(snsBadgeWidth <= LAYOUT.snsColumnWidth,
     `sns badge ${snsBadgeWidth} > column ${LAYOUT.snsColumnWidth}`);
   assert.ok(FONT.snsIcon * lh + LAYOUT.snsBadgeSize <= FONT.cellValue * lh);
@@ -297,10 +277,10 @@ test("layout constants keep padding and size budgets", () => {
     `sleep date ${subtextWidth} > ${LAYOUT.gridColumnWidth}`);
 });
 
-test("smallLine shows asset delta and reactions, plus SNS unread when any", () => {
-  assert.equal(smallLine(DUMMY), "-0.2% ・ 反応 5 ・ SNS 5");
-  assert.equal(smallLine({ ...DUMMY, reader: { snsUnread: 0 } }), "-0.2% ・ 反応 5");
-  assert.equal(smallLine(EMPTY_DATA), "— ・ 反応 —");
+test("smallLine shows asset delta and the SNS unread total", () => {
+  assert.equal(smallLine(DUMMY), "-0.2% ・ SNS 5");
+  assert.equal(smallLine({ ...DUMMY, reader: { snsUnread: 0 } }), "-0.2% ・ SNS 0");
+  assert.equal(smallLine(EMPTY_DATA), "— ・ SNS —");
 });
 
 test("number formatters sign, round, and read — when missing", () => {
@@ -567,9 +547,9 @@ test("buildMedium draws weather, six events, bare numbers, badge and app row", (
   for (const expected of ["-0.2%", "-3", "6:00", "1/1", "5", "✦", "●", "✳"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
   }
-  // The fallback total badge carries one clock mark (trailing
-  // 24h), with no "24時間の反応" wording anywhere.
-  assert.equal(texts.filter((t) => t === "◷").length, 1);
+  // No clock mark: the counts are reader unread, not trailing
+  // 24h reactions, and no "24時間の反応" wording anywhere.
+  assert.equal(texts.filter((t) => t === "◷").length, 0);
   assert.ok(!texts.some((t) => t.includes("24時間")), "no 24h wording");
   assert.equal(widget.url, CALENDAR_URL);
   assert.ok(widget.refreshAfterDate instanceof Date);
@@ -607,7 +587,7 @@ test("buildMedium with empty data and a cache label still draws", () => {
   assert.ok(texts[0].includes("1/1 8:00時点"));
   assert.ok(texts.includes("—"));
   assert.ok(!texts.includes("📈"));
-  // Muted badge for an unknown reaction count.
+  // Muted badge for an unknown SNS unread count.
   assert.ok(texts.includes("—"));
 });
 
@@ -616,9 +596,9 @@ test("buildMedium draws per-SNS icon badges when the split exists", () => {
   const now = new Date("2030-01-01T09:00:00+09:00");
   const data = {
     ...DUMMY,
-    social: {
-      ...DUMMY.social,
-      reactionsBySns: { x: 2, instagram: 1, threads: 2 },
+    reader: {
+      ...DUMMY.reader,
+      snsUnreadBySns: { x: 2, instagram: 1, threads: 2 },
     },
   };
   const widget = buildMedium(data, now, "");
@@ -626,8 +606,8 @@ test("buildMedium draws per-SNS icon badges when the split exists", () => {
   for (const expected of ["𝕏", "◎", "@", "2", "1"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
   }
-  // One clock mark per SNS badge, no "24時間の反応" wording.
-  assert.equal(texts.filter((t) => t === "◷").length, 3);
+  // No clock marks on the unread badges.
+  assert.equal(texts.filter((t) => t === "◷").length, 0);
   assert.ok(!texts.some((t) => t.includes("24時間")), "no 24h wording");
   // Each SNS column is fixed-width with no flexible spacers
   // inside it: flexible spacers let the columns expand past the
@@ -661,7 +641,7 @@ test("buildMedium draws per-SNS icon badges when the split exists", () => {
   collectCellUrls(widget);
   assert.equal(cellUrls.length, 4);
   assert.ok(!cellUrls.includes("https://freddiefujiwara.com/reader"),
-    "reactions cell has no /reader link behind the SNS columns");
+    "SNS cell has no /reader link behind the SNS columns");
   for (const col of snsCols) {
     assert.ok(!col.spacers.includes(undefined), "no flexible spacer in SNS column");
     for (const child of col.children) {
@@ -710,17 +690,15 @@ test("addBadge sizes the pill to the text and greys muted badges", () => {
   const fromString = addBadge(parent, "12");
   assert.equal(fromString.backgroundColor.value, BADGE.color);
   assert.ok(fromString.size.width > BADGE.size);
-  // A clock badge is wider by the clock allowance and draws ◷.
-  const clocked = addBadge(parent, { text: "5", muted: false, clock: true });
-  assert.equal(clocked.size.width, BADGE.size + LAYOUT.badgeClockWidth);
-  assert.ok(collectTexts(clocked).includes("◷"));
-  const clockedSns = addBadge(
-    parent, { text: "99+", muted: false, clock: true },
+  // The widest per-SNS badge ("99+") fits its fixed column and
+  // carries no clock mark.
+  const widestSns = addBadge(
+    parent, { text: "99+", muted: false },
     LAYOUT.snsBadgeSize, LAYOUT.snsBadgeFont,
-    LAYOUT.snsBadgeExtraCharWidth,
-    LAYOUT.snsBadgeClockWidth, LAYOUT.snsBadgeClockFont
+    LAYOUT.snsBadgeExtraCharWidth
   );
-  assert.ok(clockedSns.size.width <= LAYOUT.snsColumnWidth);
+  assert.ok(widestSns.size.width <= LAYOUT.snsColumnWidth);
+  assert.ok(!collectTexts(widestSns).includes("◷"));
 });
 
 test("headerLine appends the label only when present", () => {
@@ -1092,7 +1070,7 @@ test("more branch edges in pure logic and drawing", () => {
   );
   // Drawing with null data entirely.
   assert.ok(collectTexts(buildMedium(null, now, "")).includes("—"));
-  assert.ok(collectTexts(buildSmall(null, now, "")).some((t) => t.includes("反応 —")));
+  assert.ok(collectTexts(buildSmall(null, now, "")).some((t) => t.includes("SNS —")));
   // Payload / cache edges.
   assert.equal(isValidPayload(42), false);
   assert.equal(parseCachedPayload(undefined), null);
