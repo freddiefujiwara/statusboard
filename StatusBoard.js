@@ -22,7 +22,8 @@
 //       split). The counts are the unread counts the owner
 //       sees in /reader (reader.snsUnreadBySns).
 //     Asset delta and follower delta side by side in one card
-//       (-> /asset, /social), divided by a thin rule.
+//       (-> /asset, /social), labelled 資産 / フォロワー数 like
+//       the sleep/steps card, divided by a thin rule.
 //     Sleep and the previous day's steps side by side in one
 //       card (-> Health app), labelled 睡眠 / 歩数 with the
 //       date at the card's top right; when the sleep and
@@ -113,7 +114,6 @@ function appIconLabel(app) {
 const FONT = {
   dateDow: 11,
   dateDay: 20,
-  dateLabel: 8,
   weather: 20,
   precip: 15,
   eventHeading: 11,
@@ -122,7 +122,7 @@ const FONT = {
   // sleep / steps inside theirs: smaller than the old bare
   // 40pt grid numbers because each pair now shares one card
   // in the narrower right column (see the height budget).
-  cellValue: 28,
+  cellValue: 24,
   cellLabel: 9,
   sleepValue: 24,
   stepsValue: 20,
@@ -178,7 +178,7 @@ const LAYOUT = {
   snsPillWidth: 46,
   snsPillHeight: 26,
   snsPillGap: 5,
-  cardGap: 5,
+  cardGap: 3,
   cardPadding: { top: 5, left: 8, bottom: 5, right: 8 },
   // Card halves: (150 - 16 padding - 1 divider - 2 * 1 gap) / 2.
   followerCellWidth: 65,
@@ -675,17 +675,21 @@ function buildMedium(data, now, label) {
   topRow.addSpacer(LAYOUT.datePillGap);
   const weather = weatherParts(data);
   if (weather) {
-    addText(topRow, `${weather.icon} ${weather.temp}`, FONT.weather, THEME.text, "light");
+    // Icon, temperature and rain chance as separate texts so
+    // each scales on its own; as one combined text the
+    // temperature could be squeezed out of the fixed-width
+    // left column on device (owner reported it missing
+    // 2026-12-20, while the API returned tempMin/tempMax).
+    // The cache date/time label that used to sit to the right
+    // is gone at the owner's request the same day; it also
+    // competed for this row's width.
+    addText(topRow, weather.icon, FONT.weather, THEME.text, "light");
+    topRow.addSpacer(LAYOUT.weatherGap);
+    addText(topRow, weather.temp, FONT.weather, THEME.text, "light");
     topRow.addSpacer(LAYOUT.weatherGap);
     addText(topRow, weather.precip, FONT.precip, THEME.accent, "medium");
   } else {
     addText(topRow, weatherLine(data), FONT.weather, THEME.text, "light");
-  }
-  if (label) {
-    // Cache / not-fetched label, small beside the weather so
-    // stale data is never mistaken for live data.
-    topRow.addSpacer(LAYOUT.weatherGap);
-    addText(topRow, label, FONT.dateLabel, THEME.muted, "medium");
   }
   left.addSpacer(LAYOUT.weatherEventsGap);
 
@@ -761,20 +765,23 @@ function buildMedium(data, now, label) {
   );
   const assetHalf = assetCard.addStack();
   assetHalf.layoutVertically();
-  assetHalf.centerAlignContent();
   assetHalf.size = new Size(LAYOUT.followerCellWidth, 0);
   assetHalf.url = assetCell.url;
   assetHalf.backgroundColor = Color.clear();
+  // Labels like the sleep/steps card below, so the bare
+  // numbers read as asset delta / follower delta (owner's
+  // request 2026-12-20).
+  addText(assetHalf, "資産", FONT.cellLabel, THEME.muted, "medium");
   addText(assetHalf, assetCell.text, FONT.cellValue, THEME.accent, "medium");
   assetCard.addSpacer(LAYOUT.dividerGap);
-  addDivider(assetCard, FONT.cellValue);
+  addDivider(assetCard, FONT.cellValue + FONT.cellLabel);
   assetCard.addSpacer(LAYOUT.dividerGap);
   const followerHalf = assetCard.addStack();
   followerHalf.layoutVertically();
-  followerHalf.centerAlignContent();
   followerHalf.size = new Size(LAYOUT.followerCellWidth, 0);
   followerHalf.url = followerCell.url;
   followerHalf.backgroundColor = Color.clear();
+  addText(followerHalf, "フォロワー数", FONT.cellLabel, THEME.muted, "medium");
   addText(followerHalf, followerCell.text, FONT.cellValue, THEME.accent, "medium");
   right.addSpacer(LAYOUT.cardGap);
 

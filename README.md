@@ -24,8 +24,9 @@ Threads via `barcelona://mainfeed`, none of them officially
 documented — and falling back to the single `reader.snsUnread`
 total badge in one wide pill opening /reader until reader-gas
 serves the split); one card with the asset delta
-(`asset.deltaPercent`) and follower delta
-(`social.followersDelta`) side by side across a thin divider,
+(`asset.deltaPercent`, labelled 資産) and follower delta
+(`social.followersDelta`, labelled フォロワー数) side by side
+across a thin divider,
 each half tapping through to /asset and /social; one card with
 sleep (`health.sleepMinutes`, shown as hours:minutes like the
 Health app) and the previous day's step count

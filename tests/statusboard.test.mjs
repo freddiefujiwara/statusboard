@@ -243,7 +243,7 @@ test("snsUnreadBadges splits X / Instagram / Threads, null without split", () =>
 });
 
 test("card numbers fit their cards and events show up to eight lines", () => {
-  assert.equal(FONT.cellValue, 28);
+  assert.equal(FONT.cellValue, 24);
   assert.equal(FONT.sleepValue, 24);
   assert.equal(FONT.stepsValue, 20);
   assert.equal(FONT.eventLine, 11);
@@ -315,7 +315,8 @@ test("layout constants keep padding and size budgets", () => {
   assert.ok(leftHeight <= ref.height, `left height ${leftHeight} > ${ref.height}`);
   // Right: SNS pills, asset card, sleep card, app pills, gaps.
   const assetCardHeight =
-    LAYOUT.cardPadding.top + LAYOUT.cardPadding.bottom + FONT.cellValue * lh;
+    LAYOUT.cardPadding.top + LAYOUT.cardPadding.bottom +
+    FONT.cellLabel * lh + FONT.cellValue * lh;
   const sleepCardHeight =
     LAYOUT.cardPadding.top + LAYOUT.cardPadding.bottom +
     FONT.cellLabel * lh + FONT.sleepValue * lh;
@@ -636,7 +637,8 @@ test("buildMedium draws date pill, weather, heading, eight events, cards and app
   };
   const widget = buildMedium(data, now, "");
   const texts = collectTexts(widget);
-  assert.ok(texts.includes("☁️ 5°/12°"));
+  assert.ok(texts.includes("☁️"), "weather icon shown");
+  assert.ok(texts.includes("5°/12°"), "min/max temperature shown");
   assert.ok(texts.includes("20%"));
   assert.ok(texts.includes("予定"), "events heading shown");
   assert.ok(!texts.includes("08"), "no shown event count in heading");
@@ -644,7 +646,7 @@ test("buildMedium draws date pill, weather, heading, eight events, cards and app
     assert.ok(texts.some((t) => t.includes(`予定${h}`)), `event ${h} shown`);
   }
   assert.ok(!texts.some((t) => t.includes("予定18")), "ninth event dropped");
-  for (const expected of ["-0.2%", "-3", "睡眠", "6:00", "歩数", "12,345歩", "1/1", "5", "✦", "●", "✳"]) {
+  for (const expected of ["資産", "-0.2%", "フォロワー数", "-3", "睡眠", "6:00", "歩数", "12,345歩", "1/1", "5", "✦", "●", "✳"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
   }
   // No clock mark: the counts are reader unread, not trailing
@@ -717,7 +719,9 @@ test("buildMedium with empty data and a cache label still draws", () => {
   const now = new Date("2030-01-01T09:00:00+09:00");
   const widget = buildMedium(EMPTY_DATA, now, "1/1 8:00時点");
   const texts = collectTexts(widget);
-  assert.ok(texts.some((t) => t.includes("1/1 8:00時点")), "cache label shown");
+  // No cache date/time beside the weather (owner's request
+  // 2026-12-20); it also squeezed the temperature out.
+  assert.ok(!texts.some((t) => t.includes("1/1 8:00時点")), "no cache label in medium");
   assert.ok(texts.includes("—"));
   assert.ok(!texts.includes("📈"));
   // Muted badge for an unknown SNS unread count.
