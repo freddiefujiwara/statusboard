@@ -243,7 +243,7 @@ test("snsUnreadBadges splits X / Instagram / Threads, null without split", () =>
 });
 
 test("card numbers fit their cards and events show up to eight lines", () => {
-  assert.equal(FONT.cellValue, 28);
+  assert.equal(FONT.cellValue, 24);
   assert.equal(FONT.sleepValue, 24);
   assert.equal(FONT.stepsValue, 20);
   assert.equal(FONT.eventLine, 11);
@@ -315,7 +315,8 @@ test("layout constants keep padding and size budgets", () => {
   assert.ok(leftHeight <= ref.height, `left height ${leftHeight} > ${ref.height}`);
   // Right: SNS pills, asset card, sleep card, app pills, gaps.
   const assetCardHeight =
-    LAYOUT.cardPadding.top + LAYOUT.cardPadding.bottom + FONT.cellValue * lh;
+    LAYOUT.cardPadding.top + LAYOUT.cardPadding.bottom +
+    FONT.cellLabel * lh + FONT.cellValue * lh;
   const sleepCardHeight =
     LAYOUT.cardPadding.top + LAYOUT.cardPadding.bottom +
     FONT.cellLabel * lh + FONT.sleepValue * lh;
@@ -636,15 +637,16 @@ test("buildMedium draws date pill, weather, heading, eight events, cards and app
   };
   const widget = buildMedium(data, now, "");
   const texts = collectTexts(widget);
-  assert.ok(texts.includes("☁️ 5°/12°"));
+  assert.ok(texts.includes("☁️"), "weather icon shown");
+  assert.ok(texts.includes("5°/12°"), "min/max temperature shown");
   assert.ok(texts.includes("20%"));
   assert.ok(texts.includes("予定"), "events heading shown");
-  assert.ok(texts.includes("08"), "shown event count in heading");
+  assert.ok(!texts.includes("08"), "no shown event count in heading");
   for (const h of [10, 11, 12, 13, 14, 15, 16, 17]) {
     assert.ok(texts.some((t) => t.includes(`予定${h}`)), `event ${h} shown`);
   }
   assert.ok(!texts.some((t) => t.includes("予定18")), "ninth event dropped");
-  for (const expected of ["-0.2%", "-3", "睡眠", "6:00", "歩数", "12,345歩", "1/1", "5", "✦", "●", "✳"]) {
+  for (const expected of ["資産", "-0.2%", "フォロワー数", "-3", "睡眠", "6:00", "歩数", "12,345歩", "1/1", "5", "✦", "●", "✳"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
   }
   // No clock mark: the counts are reader unread, not trailing
@@ -681,9 +683,25 @@ test("buildMedium draws date pill, weather, heading, eight events, cards and app
   collectWideUrls(widget);
   assert.ok(wideUrls.includes("https://freddiefujiwara.com/reader"));
   assert.ok(wideUrls.includes("x-apple-health://"), "sleep card opens Health");
-  // The left column (and its heading row) is fixed-width too,
-  // so long event titles cannot push the cards past the edge.
-  assert.equal(widths.filter((w) => w === LAYOUT.leftColumnWidth).length, 2);
+  // The left column is fixed-width too, so long event titles
+  // cannot push the cards past the edge.
+  assert.equal(widths.filter((w) => w === LAYOUT.leftColumnWidth).length, 1);
+  // Each AI app pill centres its icon with a flexible spacer
+  // on both sides.
+  const appPills = [];
+  const collectAppPills = (stack) => {
+    if (stack.size && stack.size.width === LAYOUT.appPillWidth) {
+      appPills.push(stack);
+    }
+    for (const child of stack.children) collectAppPills(child);
+  };
+  collectAppPills(widget);
+  assert.equal(appPills.length, 3);
+  for (const pill of appPills) {
+    assert.equal(pill.layout, "horizontal");
+    assert.equal(pill.centered, true);
+    assert.deepEqual(pill.spacers, [undefined, undefined]);
+  }
 });
 
 test("buildMedium shows no event line at all when there are no events", () => {
@@ -701,7 +719,9 @@ test("buildMedium with empty data and a cache label still draws", () => {
   const now = new Date("2030-01-01T09:00:00+09:00");
   const widget = buildMedium(EMPTY_DATA, now, "1/1 8:00時点");
   const texts = collectTexts(widget);
-  assert.ok(texts.some((t) => t.includes("1/1 8:00時点")), "cache label shown");
+  // No cache date/time beside the weather (owner's request
+  // 2026-12-20); it also squeezed the temperature out.
+  assert.ok(!texts.some((t) => t.includes("1/1 8:00時点")), "no cache label in medium");
   assert.ok(texts.includes("—"));
   assert.ok(!texts.includes("📈"));
   // Muted badge for an unknown SNS unread count.

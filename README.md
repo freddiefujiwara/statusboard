@@ -7,7 +7,7 @@ blue-grey background with rounded cards and thin borders. At the
 top left, a date pill (for example "SUN 20") sits beside the
 weather (icon, min/max temperature, rain chance as a bare
 percentage in accent colour), tapping through to the Yahoo!
-Weather app. Below it, a "予定" heading with the shown count
+Weather app. Below it, a "予定" heading (no count)
 precedes upcoming events (starting at or after now, through the
 next 30 days via `events.upcoming`, nearest first, up to eight as
 before, with tomorrow prefixed 明日 and later days carrying their
@@ -24,8 +24,9 @@ Threads via `barcelona://mainfeed`, none of them officially
 documented — and falling back to the single `reader.snsUnread`
 total badge in one wide pill opening /reader until reader-gas
 serves the split); one card with the asset delta
-(`asset.deltaPercent`) and follower delta
-(`social.followersDelta`) side by side across a thin divider,
+(`asset.deltaPercent`, labelled 資産) and follower delta
+(`social.followersDelta`, labelled フォロワー数) side by side
+across a thin divider,
 each half tapping through to /asset and /social; one card with
 sleep (`health.sleepMinutes`, shown as hours:minutes like the
 Health app) and the previous day's step count
