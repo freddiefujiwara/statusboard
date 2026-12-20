@@ -8,7 +8,9 @@
 //   Medium left bottom = upcoming events (today + tomorrow,
 //     starting at or after now, nearest first, six lines, no
 //     heading so one more line fits), tapping through to
-//     Google Calendar.
+//     Google Calendar. Shown only when there is an upcoming
+//     event: with none, no line at all (owner's request
+//     2026-12-20, replacing the old 予定なし line).
 //   Medium right top = 2x2 grid, each cell taps through to its app:
 //     asset delta -> /asset       SNS unread -> each SNS app
 //     followers delta -> /social  sleep           -> Health app
@@ -18,7 +20,12 @@
 //     the one exception: it reads as hours:minutes ("6:01", to
 //     compare directly with the Health app) with its wake date
 //     ("12/18") in small type under it, because without the
-//     date it was compared against the wrong day (2026-12-19). The
+//     date it was compared against the wrong day (2026-12-19).
+//     The previous day's step count shares that small line
+//     ("12/19 · 12,345歩", owner's request 2026-12-20): the
+//     steps date leads when it differs from the sleep date,
+//     and either part stands alone when the other is missing.
+//     The
 //     SNS cell shows per-SNS icon + unread count badges
 //     (X / Instagram / Threads): the unread counts the owner
 //     sees in /reader (reader.snsUnreadBySns, the five 個人
@@ -227,6 +234,37 @@ function sleepDateLabel(sleepAsOf) {
   return `${month}/${day}`;
 }
 
+// Previous-day steps as "12,345歩", or null when missing or
+// negative. Thousands separators match how the count is read
+// elsewhere; the 歩 suffix is what tells it apart from the
+// bare numbers around it.
+function formatSteps(value) {
+  if (!isNum(value) || value < 0) return null;
+  return `${String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}歩`;
+}
+
+// The small line under the sleep number: wake date and
+// previous-day steps. Same date (the usual morning case, sleep
+// wake date = yesterday = steps date) reads "12/19 · 12,345歩";
+// different dates keep both ("12/19 · 12/18 12,345歩") so
+// neither value is mistaken for the other day's. Either part
+// alone stands by itself; neither usable means null (no line).
+function sleepStepsSubtext(health) {
+  const sleepDate = health && formatSleep(health.sleepMinutes) !== "—"
+    ? sleepDateLabel(health.sleepAsOf)
+    : null;
+  const steps = health ? formatSteps(health.stepsPreviousDay) : null;
+  const stepsDate = steps ? sleepDateLabel(health.stepsAsOf) : null;
+  if (sleepDate && steps) {
+    return stepsDate && stepsDate !== sleepDate
+      ? `${sleepDate} · ${stepsDate} ${steps}`
+      : `${sleepDate} · ${steps}`;
+  }
+  if (sleepDate) return sleepDate;
+  if (steps) return stepsDate ? `${stepsDate} ${steps}` : steps;
+  return null;
+}
+
 // The weather line shown at the top left: icon, min/max, rain
 // chance. `weather` is the statusboard-gas shape { summary, icon,
 // tempMax, tempMin, precipChance, asOf }; a null section (or one
@@ -252,7 +290,9 @@ function weatherLine(data) {
 // `limit` lines. Tomorrow's events are prefixed with 明日 so the
 // day is clear; today's are just "H:MM title". A null section
 // (fetch/source failure) reads "—"; an empty-but-valid section
-// reads 予定なし. `events` is { today: [{start, title}], tomorrow:
+// reads as no lines at all (owner's request 2026-12-20: show
+// events only when there are any). `events` is { today:
+// [{start, title}], tomorrow:
 // [...] } with ISO start times (the statusboard-gas shape).
 function eventLines(events, now, limit = LAYOUT.eventLimit) {
   if (!events || (!Array.isArray(events.today) && !Array.isArray(events.tomorrow))) {
@@ -264,7 +304,7 @@ function eventLines(events, now, limit = LAYOUT.eventLimit) {
     .filter((ev) => !isNaN(ev.start) && ev.start >= now)
     .sort((a, b) => a.start - b.start)
     .slice(0, limit);
-  if (all.length === 0) return ["予定なし"];
+  if (all.length === 0) return [];
   // Format in Asia/Tokyo (UTC+9, no DST) regardless of device zone.
   const jst = (d) => new Date(d.getTime() + 9 * 60 * 60 * 1000);
   const dayKey = (d) => {
@@ -380,9 +420,7 @@ function rightTopCells(data) {
       },
       {
         text: formatSleep(health && health.sleepMinutes),
-        subtext: formatSleep(health && health.sleepMinutes) !== "—"
-          ? sleepDateLabel(health.sleepAsOf)
-          : null,
+        subtext: sleepStepsSubtext(health),
         url: HEALTH_URL,
       },
     ],
@@ -735,7 +773,7 @@ if (typeof module !== "undefined" && module.exports) {
     APP_LINKS, FONT, LAYOUT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
     smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, formatSignedPercent, formatSignedCount,
-    formatSleep, sleepDateLabel, isValidPayload, parseCachedPayload, generatedAtLabel,
+    formatSleep, sleepDateLabel, formatSteps, sleepStepsSubtext, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
     addText, addBadge, headerLine, buildMedium, buildSmall,
     cachePath, readCache, writeCache, readToken, loadDisplayData,

@@ -5,7 +5,8 @@ StatusBoard is a home-screen widget for the
 shows the date and weather (icon, min/max temperature, rain chance)
 at the top left, tapping through to the Yahoo! Weather app, and
 upcoming events (today and tomorrow, nearest first, up to six, with
-no heading) at the bottom left, tapping through to Google Calendar.
+no heading, and no line at all when there are none) at the bottom
+left, tapping through to Google Calendar.
 At the top right, a 2x2 grid shows the asset delta
 (`asset.deltaPercent`), per-SNS unread counts
 (`reader.snsUnreadBySns`: 𝕏 / ◎ Instagram / @ Threads icon +
@@ -16,8 +17,10 @@ to the single `reader.snsUnread` total badge until reader-gas
 serves the split), follower
 delta (`social.followersDelta`), and sleep
 (`health.sleepMinutes`, shown as hours:minutes like the Health
-app, with its wake date `health.sleepAsOf` in small type under
-it so it is not compared against the wrong day), each cell
+app, with its wake date `health.sleepAsOf` and the previous
+day's step count `health.stepsPreviousDay` / `health.stepsAsOf`
+in small type under it, e.g. "12/19 · 12,345歩", so neither is
+compared against the wrong day), each cell
 tapping through to the matching app (/asset, /social, and the Health
 app; each per-SNS unread badge opens its own app — X via
 `twitter://timeline`, Instagram via `instagram://`, Threads via
@@ -34,7 +37,7 @@ The data is real: the widget makes one GET to the statusboard-gas
 aggregate API (its `/exec` URL is the `API_URL` constant in
 `StatusBoard.js`) and renders the sections it returns. A section
 that is `null` (source not wired up yet, or that source failed)
-reads "—" in place; empty-but-valid events read 予定なし.
+reads "—" in place; empty-but-valid events show no line.
 
 ## How it works
 
