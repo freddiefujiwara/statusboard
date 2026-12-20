@@ -149,9 +149,18 @@ const LAYOUT = {
   gridRowGap: 3,
   badgeCellSpacer: 3,
   badgeExtraCharWidth: 7,
-  snsBadgeSize: 19,
-  snsBadgeFont: 13,
-  snsBadgeExtraCharWidth: 3,
+  // Clock mark inside the reaction badges: the counts are the
+  // trailing 24h, not unread (owner approved the mark alone,
+  // with no "24時間の反応" wording, 2026-12-20). The SNS badge
+  // shrank a little (19 -> 18, font 13 -> 12) so the widest
+  // badge ("◷99+") still fits its fixed 30pt column.
+  badgeClockWidth: 12,
+  badgeClockFont: 11,
+  snsBadgeSize: 18,
+  snsBadgeFont: 12,
+  snsBadgeExtraCharWidth: 2,
+  snsBadgeClockWidth: 7,
+  snsBadgeClockFont: 9,
   snsColumnWidth: 30,
   snsColumnGap: 2,
   headerWeatherGap: 4,
@@ -300,13 +309,16 @@ function snsBadgeText(data) {
 // The badge on the reactions cell: the reaction count itself.
 // Red when positive; grey "0" at zero and grey "—" when the
 // count is unknown, so the cell never looks empty by accident.
-// Counts above 99 read "99+" so the circle stays small.
+// Counts above 99 read "99+" so the circle stays small. The
+// clock mark (clock: true) says the count is the trailing
+// 24h, not unread; the fallback total badge carries it too,
+// since it is the same trailing-24h count.
 function reactionBadge(data) {
   const social = section(data, "social");
-  if (!social || !isNum(social.reactions)) return { text: "—", muted: true };
+  if (!social || !isNum(social.reactions)) return { text: "—", muted: true, clock: true };
   const count = Math.round(social.reactions);
-  if (count <= 0) return { text: "0", muted: true };
-  return { text: count > 99 ? "99+" : String(count), muted: false };
+  if (count <= 0) return { text: "0", muted: true, clock: true };
+  return { text: count > 99 ? "99+" : String(count), muted: false, clock: true };
 }
 
 // Per-SNS reaction badges: X / Instagram / Threads icon + count.
@@ -337,13 +349,14 @@ function snsReactionBadges(data) {
   return SNS_REACTION_ICONS.map((sns) => {
     const value = split[sns.key];
     if (!isNum(value)) {
-      return { key: sns.key, icon: sns.icon, color: sns.color, url: sns.url, text: "—", muted: true };
+      return { key: sns.key, icon: sns.icon, color: sns.color, url: sns.url, text: "—", muted: true, clock: true };
     }
     const count = Math.round(value);
     return {
       key: sns.key, icon: sns.icon, color: sns.color, url: sns.url,
       text: count <= 0 ? "0" : count > 99 ? "99+" : String(count),
       muted: count <= 0,
+      clock: true,
     };
   });
 }
@@ -505,8 +518,11 @@ const BADGE = {
 };
 
 // Draw the badge into `parent` (a horizontal stack). A wider pill
-// for two or more characters so "12" and "99+" still fit.
-function addBadge(parent, badgeInfo, size, font, extraCharWidth) {
+// for two or more characters so "12" and "99+" still fit. A
+// badge with clock: true also carries a small ◷ before the
+// number (trailing-24h counts), widening the pill by the clock
+// allowance so the number is not squeezed.
+function addBadge(parent, badgeInfo, size, font, extraCharWidth, clockWidth, clockFont) {
   const text = typeof badgeInfo === "string" ? badgeInfo : badgeInfo.text;
   const badgeSize = size || BADGE.size;
   const badge = parent.addStack();
@@ -514,10 +530,19 @@ function addBadge(parent, badgeInfo, size, font, extraCharWidth) {
     badgeInfo && badgeInfo.muted ? BADGE.mutedColor : BADGE.color
   );
   badge.cornerRadius = badgeSize / 2;
-  const width = text.length <= 1 ? badgeSize
-    : badgeSize + (text.length - 1) * (extraCharWidth || LAYOUT.badgeExtraCharWidth);
+  const clock = badgeInfo.clock === true;
+  const width = (text.length <= 1 ? badgeSize
+    : badgeSize + (text.length - 1) * (extraCharWidth || LAYOUT.badgeExtraCharWidth))
+    + (clock ? (clockWidth || LAYOUT.badgeClockWidth) : 0);
   badge.size = new Size(width, badgeSize);
   badge.centerAlignContent();
+  if (clock) {
+    const c = badge.addText("◷");
+    c.font = Font.boldSystemFont(clockFont || LAYOUT.badgeClockFont);
+    c.textColor = new Color(BADGE.textColor);
+    c.lineLimit = 1;
+    c.minimumScaleFactor = 0.6;
+  }
   const t = badge.addText(text);
   t.font = Font.boldSystemFont(font || BADGE.font);
   t.textColor = new Color(BADGE.textColor);
@@ -620,7 +645,8 @@ function buildMedium(data, now, label) {
           addBadge(
             badgeRow, sns,
             LAYOUT.snsBadgeSize, LAYOUT.snsBadgeFont,
-            LAYOUT.snsBadgeExtraCharWidth
+            LAYOUT.snsBadgeExtraCharWidth,
+            LAYOUT.snsBadgeClockWidth, LAYOUT.snsBadgeClockFont
           );
         });
       } else if (cell.badge) {
