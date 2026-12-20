@@ -15,7 +15,7 @@ const {
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
   headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
   smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, FONT, LAYOUT, formatSignedPercent, formatSignedCount,
-  formatSleep, sleepDateLabel, isValidPayload, parseCachedPayload, generatedAtLabel,
+  formatSleep, sleepDateLabel, formatSteps, sleepStepsSubtext, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
   addText, addBadge, headerLine, buildMedium, buildSmall,
   cachePath, readCache, writeCache, readToken, loadDisplayData,
@@ -40,6 +40,7 @@ const DUMMY = {
   health: {
     weightDeltaKg: -0.3, weightAsOf: "2030-01-01T07:10:00+09:00",
     sleepMinutes: 360, sleepAsOf: "2030-01-01",
+    stepsPreviousDay: 12345, stepsAsOf: "2030-01-01",
   },
   asset: {
     netAssets: 10000000, delta: -20000, deltaPercent: -0.2,
@@ -94,7 +95,7 @@ test("rightTopCells builds a 2x2 grid of bare numbers with per-cell tap targets"
     ],
     [
       { text: "-3", url: "https://freddiefujiwara.com/social" },
-      { text: "6:00", subtext: "1/1", url: "x-apple-health://" },
+      { text: "6:00", subtext: "1/1 · 12,345歩", url: "x-apple-health://" },
     ],
   ]);
   assert.equal(HEALTH_URL, "x-apple-health://");
@@ -122,6 +123,38 @@ test("sleep cell carries its wake date, only with a usable value and date", () =
   assert.deepEqual(sleepCell({ sleepMinutes: null, sleepAsOf: "2030-12-18" }),
     { text: "—", subtext: null, url: "x-apple-health://" });
   assert.equal(sleepCell(null).subtext, null);
+});
+
+test("sleep cell subtext carries previous-day steps with its date", () => {
+  const sleepCell = (health) => rightTopCells({ health })[1][1];
+  // Same date (usual morning case): one date leads both values.
+  assert.equal(sleepCell({
+    sleepMinutes: 459, sleepAsOf: "2030-12-19",
+    stepsPreviousDay: 12345, stepsAsOf: "2030-12-19",
+  }).subtext, "12/19 · 12,345歩");
+  // Different dates: both dates shown, neither value misdated.
+  assert.equal(sleepCell({
+    sleepMinutes: 459, sleepAsOf: "2030-12-19",
+    stepsPreviousDay: 12345, stepsAsOf: "2030-12-18",
+  }).subtext, "12/19 · 12/18 12,345歩");
+  // Steps alone (no usable sleep): date + steps, or steps only.
+  assert.equal(sleepCell({
+    sleepMinutes: null, stepsPreviousDay: 8000, stepsAsOf: "2030-12-19",
+  }).subtext, "12/19 8,000歩");
+  assert.equal(sleepCell({
+    sleepMinutes: null, stepsPreviousDay: 8000, stepsAsOf: "junk",
+  }).subtext, "8,000歩");
+  // Sleep date alone when steps are missing.
+  assert.equal(sleepCell({
+    sleepMinutes: 459, sleepAsOf: "2030-12-19", stepsPreviousDay: null,
+  }).subtext, "12/19");
+  assert.equal(sleepStepsSubtext(null), null);
+  assert.equal(formatSteps(0), "0歩");
+  assert.equal(formatSteps(999), "999歩");
+  assert.equal(formatSteps(100000), "100,000歩");
+  assert.equal(formatSteps(-1), null);
+  assert.equal(formatSteps(null), null);
+  assert.equal(formatSteps("12345"), null);
 });
 
 test("snsUnreadText shows the reader SNS unread total, — when unknown", () => {
@@ -271,10 +304,17 @@ test("layout constants keep padding and size budgets", () => {
   const cellTextWidth = 6 * 0.55 * FONT.cellValue * LAYOUT.textMinimumScaleFactor;
   assert.ok(cellTextWidth <= LAYOUT.gridColumnWidth,
     `cell text ${cellTextWidth} > ${LAYOUT.gridColumnWidth}`);
-  // The sleep date subtext ("12/18", 5 chars) fits its cell too.
-  const subtextWidth = 5 * 0.55 * FONT.cellSubtext;
+  // The sleep/steps subtext fits its cell too: the usual
+  // "12/19 · 12,345歩" (15 chars) at full size, and the longest
+  // different-dates form "12/19 · 12/18 12,345歩" (21 chars)
+  // once minimumScaleFactor shrinking is allowed.
+  const subtextWidth = 15 * 0.55 * FONT.cellSubtext;
   assert.ok(subtextWidth <= LAYOUT.gridColumnWidth,
-    `sleep date ${subtextWidth} > ${LAYOUT.gridColumnWidth}`);
+    `sleep/steps subtext ${subtextWidth} > ${LAYOUT.gridColumnWidth}`);
+  const longestSubtextWidth =
+    21 * 0.55 * FONT.cellSubtext * LAYOUT.textMinimumScaleFactor;
+  assert.ok(longestSubtextWidth <= LAYOUT.gridColumnWidth,
+    `longest subtext ${longestSubtextWidth} > ${LAYOUT.gridColumnWidth}`);
 });
 
 test("smallLine shows asset delta and the SNS unread total", () => {
@@ -366,9 +406,11 @@ test("eventLines falls through to tomorrow with a 明日 prefix", () => {
   ]);
 });
 
-test("eventLines reads 予定なし when nothing is upcoming, — when null", () => {
+test("eventLines shows nothing when nothing is upcoming, — when null", () => {
   const now = new Date("2030-01-01T20:00:00+09:00");
-  assert.deepEqual(eventLines({ today: [], tomorrow: [] }, now), ["予定なし"]);
+  // No upcoming events: no line at all (owner's request
+  // 2026-12-20), not a 予定なし placeholder.
+  assert.deepEqual(eventLines({ today: [], tomorrow: [] }, now), []);
   // A null section is a failure, not "no events".
   assert.deepEqual(eventLines(null, now), ["—"]);
   assert.deepEqual(eventLines(undefined, now), ["—"]);
@@ -544,7 +586,7 @@ test("buildMedium draws weather, six events, bare numbers, badge and app row", (
     assert.ok(texts.some((t) => t.includes(`予定${h}`)), `event ${h} shown`);
   }
   assert.ok(!texts.some((t) => t.includes("予定16")), "seventh event dropped");
-  for (const expected of ["-0.2%", "-3", "6:00", "1/1", "5", "✦", "●", "✳"]) {
+  for (const expected of ["-0.2%", "-3", "6:00", "1/1 · 12,345歩", "5", "✦", "●", "✳"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
   }
   // No clock mark: the counts are reader unread, not trailing
@@ -577,6 +619,15 @@ test("buildMedium draws weather, six events, bare numbers, badge and app row", (
   // The left column is fixed-width too, so long event titles
   // cannot push the grid past the right edge.
   assert.equal(widths.filter((w) => w === LAYOUT.leftColumnWidth).length, 1);
+});
+
+test("buildMedium shows no event line at all when there are no events", () => {
+  installDrawingMocks();
+  const now = new Date("2030-01-01T20:00:00+09:00");
+  const data = { ...DUMMY, events: { today: [], tomorrow: [] } };
+  const texts = collectTexts(buildMedium(data, now, ""));
+  assert.ok(!texts.includes("予定なし"), "no 予定なし placeholder");
+  assert.ok(texts.includes("1/1 · 12,345歩"), "previous-day steps shown");
 });
 
 test("buildMedium with empty data and a cache label still draws", () => {
@@ -718,7 +769,7 @@ test("pure logic branch edges", () => {
     eventLines({ today: [{ start: "junk", title: "x" }, { start: "2030-01-01T10:00:00+09:00" }, null], tomorrow: null }, now),
     ["10:00 "]
   );
-  assert.deepEqual(eventLines({ today: null, tomorrow: [] }, now), ["予定なし"]);
+  assert.deepEqual(eventLines({ today: null, tomorrow: [] }, now), []);
   // Explicit limit.
   const many = {
     today: [10, 11, 12].map((h) => ({ start: `2030-01-01T${h}:00:00+09:00`, title: "x" })),
