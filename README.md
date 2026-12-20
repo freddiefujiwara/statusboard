@@ -1,45 +1,47 @@
 # statusboard
 
 StatusBoard is a home-screen widget for the
-[Scriptable](https://scriptable.app/) app on iPhone. The medium widget
-shows the date and weather (icon, min/max temperature, rain chance)
-at the top left, tapping through to the Yahoo! Weather app, and
-upcoming events (starting at or after now, through the next 30 days
-via `events.upcoming`, nearest first, up to eight as before, with
-tomorrow prefixed 明日 and later days carrying their date, no
-heading, and no line at all when there are none; until
-calendar-gas serves `upcoming`, today + tomorrow are used) at the bottom
-left, tapping through to Google Calendar.
-At the top right, a 2x2 grid shows the asset delta
-(`asset.deltaPercent`), per-SNS unread counts
+[Scriptable](https://scriptable.app/) app on iPhone. The medium
+widget follows the owner's reference image (2026-12-20): a dark
+blue-grey background with rounded cards and thin borders. At the
+top left, a date pill (for example "SUN 20") sits beside the
+weather (icon, min/max temperature, rain chance as a bare
+percentage in accent colour), tapping through to the Yahoo!
+Weather app. Below it, a "予定" heading with the shown count
+precedes upcoming events (starting at or after now, through the
+next 30 days via `events.upcoming`, nearest first, up to eight as
+before, with tomorrow prefixed 明日 and later days carrying their
+date, and no heading or line at all when there are none; until
+calendar-gas serves `upcoming`, today + tomorrow are used),
+tapping through to Google Calendar.
+The right column stacks, top to bottom: per-SNS unread pills
 (`reader.snsUnreadBySns`: 𝕏 / ◎ Instagram / @ Threads icon +
-count badge each, red when positive, grey "0" at zero, grey
-"—" when unknown; these are the unread counts in /reader's
-five 個人 notification feeds, split by service, and fall back
-to the single `reader.snsUnread` total badge until reader-gas
-serves the split), follower
-delta (`social.followersDelta`), and sleep
-(`health.sleepMinutes`, shown as hours:minutes like the Health
-app, with the previous day's step count
-`health.stepsPreviousDay` beside it on the same line, e.g.
-"7:39 12,345歩", and the date in small type under them —
-`health.sleepAsOf` / `health.stepsAsOf`, shown once when they
+count, dark red tint when positive, plain card at zero or
+unknown; these are the unread counts in /reader's five 個人
+notification feeds, split by service, each pill opening its own
+app — X via `twitter://timeline`, Instagram via `instagram://`,
+Threads via `barcelona://mainfeed`, none of them officially
+documented — and falling back to the single `reader.snsUnread`
+total badge in one wide pill opening /reader until reader-gas
+serves the split); one card with the asset delta
+(`asset.deltaPercent`) and follower delta
+(`social.followersDelta`) side by side across a thin divider,
+each half tapping through to /asset and /social; one card with
+sleep (`health.sleepMinutes`, shown as hours:minutes like the
+Health app) and the previous day's step count
+(`health.stepsPreviousDay`, for example "14,541歩") side by side,
+labelled 睡眠 / 歩数 with the date at the card's top right
+(`health.sleepAsOf` / `health.stepsAsOf`, shown once when they
 match and labelled ("睡眠12/19 · 歩数12/18") when they differ,
-so neither is compared against the wrong day), each cell
-tapping through to the matching app (/asset, /social, and the Health
-app; each per-SNS unread badge opens its own app — X via
-`twitter://timeline`, Instagram via `instagram://`, Threads via
-`barcelona://mainfeed`, none of them officially documented —
-and the fallback total badge opens /reader). There are no icons or labels: the numbers alone fill each
-cell so the right side has no gaps (40pt, except sleep at 27pt
-with the step count at 14pt beside it; the bottom grid row
-trades width between the follower cell and the sleep cell so
-the row total is unchanged). The weather line shows the rain chance as a bare
-percentage. The bottom right is an icon row (✦ Gemini, ● Dot,
-✳ Claude duet) where each item opens its app (Gemini opens via
-googlegemini://; it did not open anything earlier only because the
-Gemini app was uninstalled, found 2026-12-17, and the app has been
-reinstalled — device verification pending).
+so neither is compared against the wrong day), tapping through
+to the Health app; and Gemini / Dot / Claude duet icons, each in
+its own pill (Gemini opens via googlegemini://; it did not open
+anything earlier only because the Gemini app was uninstalled,
+found 2026-12-17, and the app has been reinstalled — device
+verification pending). The medium widget is wider than the
+reference image, so the card numbers are a little smaller than
+the image to keep eight event lines and every card inside the
+height budget.
 
 The data is real: the widget makes one GET to the statusboard-gas
 aggregate API (its `/exec` URL is the `API_URL` constant in

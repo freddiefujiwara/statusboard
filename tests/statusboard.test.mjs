@@ -13,11 +13,11 @@ const require = createRequire(import.meta.url);
 const {
   API_URL, KEYCHAIN_KEY, EMPTY_DATA,
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
-  headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-  smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, FONT, LAYOUT, formatSignedPercent, formatSignedCount,
+  headerText, headerParts, weatherLine, weatherParts, eventLines, rightTopCells, appIconLabel,
+  smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, FONT, LAYOUT, THEME, formatSignedPercent, formatSignedCount,
   formatSleep, sleepDateLabel, formatSteps, sleepStepsDateText, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
-  addText, addBadge, headerLine, buildMedium, buildSmall,
+  addText, addBadge, addCard, addDivider, headerLine, buildMedium, buildSmall,
   cachePath, readCache, writeCache, readToken, loadDisplayData,
 } =
   require("../StatusBoard.js");
@@ -63,10 +63,20 @@ test("headerText formats weekday and day of month", () => {
   // 2026-12-20 is a Sunday; single-digit days are not zero-padded.
   assert.equal(headerText(new Date(2026, 11, 20)), "SUN 20");
   assert.equal(headerText(new Date(2027, 0, 1)), "FRI 1");
+  assert.deepEqual(headerParts(new Date(2026, 11, 20)), { dow: "SUN", day: "20" });
 });
 
 test("weatherLine shows icon, min/max temperature and rain chance", () => {
   assert.equal(weatherLine(DUMMY), "☁️ 5°/12° 20%");
+  // The medium top row draws the parts separately (precip in
+  // accent colour, after the reference image).
+  assert.deepEqual(weatherParts(DUMMY), { icon: "☁️", temp: "5°/12°", precip: "20%" });
+  assert.deepEqual(
+    weatherParts({ weather: { icon: null, tempMin: null, tempMax: 10, precipChance: null } }),
+    { icon: "—", temp: "—/10°", precip: "—" }
+  );
+  assert.equal(weatherParts({ weather: { summary: "くもり" } }), null);
+  assert.equal(weatherParts(EMPTY_DATA), null);
 });
 
 test("weatherLine reads — for a null section and missing fields", () => {
@@ -232,13 +242,13 @@ test("snsUnreadBadges splits X / Instagram / Threads, null without split", () =>
   assert.equal(cells[0][1].snsBadges.length, 3);
 });
 
-test("right-top numbers are maximal and events show up to eight lines", () => {
-  assert.equal(FONT.cellValue, 40);
-  assert.equal(FONT.sleepValue, 27);
-  assert.equal(FONT.stepsValue, 14);
+test("card numbers fit their cards and events show up to eight lines", () => {
+  assert.equal(FONT.cellValue, 28);
+  assert.equal(FONT.sleepValue, 24);
+  assert.equal(FONT.stepsValue, 20);
   assert.equal(FONT.eventLine, 11);
-  assert.equal(FONT.cellSubtext, 11);
-  assert.equal(FONT.appIcon, 44);
+  assert.equal(FONT.cellSubtext, 9);
+  assert.equal(FONT.appIcon, 22);
   assert.equal(BADGE.size, 34);
   const now = new Date("2030-01-01T09:00:00+09:00");
   const events = {
@@ -263,83 +273,74 @@ test("right-top numbers are maximal and events show up to eight lines", () => {
 // corner radius, or how iOS sizes the widget on a given device.
 test("layout constants keep padding and size budgets", () => {
   const pad = LAYOUT.mediumPadding;
-  // Padding minimums: below these, corner clipping returns.
-  assert.ok(pad.top >= 14, `medium top padding ${pad.top} < 14`);
-  assert.ok(pad.left >= 16, `medium left padding ${pad.left} < 16`);
-  assert.ok(pad.right >= 12, `medium right padding ${pad.right} < 12`);
-  assert.ok(pad.bottom >= 8, `medium bottom padding ${pad.bottom} < 8`);
+  assert.ok(pad.top >= 12, `medium top padding ${pad.top} < 12`);
+  assert.ok(pad.left >= 14, `medium left padding ${pad.left} < 14`);
+  assert.ok(pad.right >= 14, `medium right padding ${pad.right} < 14`);
+  assert.ok(pad.bottom >= 10, `medium bottom padding ${pad.bottom} < 10`);
   const spad = LAYOUT.smallPadding;
   assert.ok(spad.top >= 14 && spad.left >= 16 && spad.right >= 16 && spad.bottom >= 14);
 
   const ref = LAYOUT.referenceMedium;
-  // Width: padding + the fixed left column + spacer + the 2x2
-  // grid. Every part is fixed-width in the drawing code, so this
-  // sum is the real minimum width; it must fit the narrower
-  // 364pt reference (2026-12-19: the Threads badge clipped at
-  // the right edge when the columns could expand past budget).
+  // Width: padding + left column + spacer + right column, all
+  // fixed-width in the drawing code, inside the 364 reference.
   const width =
-    pad.left + pad.right + LAYOUT.leftColumnWidth + LAYOUT.columnSpacer +
-    2 * LAYOUT.gridColumnWidth + LAYOUT.gridColumnGap;
+    pad.left + pad.right + LAYOUT.leftColumnWidth +
+    LAYOUT.columnSpacer + LAYOUT.rightColumnWidth;
   assert.ok(width <= ref.width, `width budget ${width} > ${ref.width}`);
-  assert.equal(
-    LAYOUT.followerCellWidth + LAYOUT.gridColumnGap + LAYOUT.sleepCellWidth,
-    2 * LAYOUT.gridColumnWidth + LAYOUT.gridColumnGap
-  );
   assert.ok(ref.width <= 364, `reference width ${ref.width} > 364`);
+  // Three pills across the right column, SNS and app rows alike.
+  assert.ok(3 * LAYOUT.snsPillWidth + 2 * LAYOUT.snsPillGap <= LAYOUT.rightColumnWidth);
+  assert.ok(3 * LAYOUT.appPillWidth + 2 * LAYOUT.appPillGap <= LAYOUT.rightColumnWidth);
+  // Card halves plus divider and card padding fill the card.
+  const cardInner =
+    2 * LAYOUT.followerCellWidth + LAYOUT.dividerWidth +
+    2 * LAYOUT.dividerGap + LAYOUT.cardPadding.left + LAYOUT.cardPadding.right;
+  assert.ok(cardInner <= LAYOUT.rightColumnWidth, `card inner ${cardInner}`);
+  assert.equal(LAYOUT.sleepCellWidth, LAYOUT.followerCellWidth);
+  // Date pill + weather fits the left column (icon/temp at an
+  // estimated 0.55em per glyph, precip likewise).
+  const topRowWidth =
+    LAYOUT.datePillWidth + LAYOUT.datePillGap +
+    FONT.weather + 6 * 0.5 * FONT.weather +
+    LAYOUT.weatherGap + 3 * 0.55 * FONT.precip;
+  assert.ok(topRowWidth <= LAYOUT.leftColumnWidth, `top row ${topRowWidth}`);
 
   // Height, estimating line height as 1.15x the font size.
   const lh = 1.15;
   const leftHeight =
-    pad.top + pad.bottom + FONT.date * lh + LAYOUT.headerWeatherGap +
-    FONT.weather * lh + LAYOUT.weatherEventsGap +
+    pad.top + pad.bottom + LAYOUT.datePillHeight +
+    LAYOUT.weatherEventsGap + FONT.eventHeading * lh +
+    LAYOUT.eventHeadingGap +
     LAYOUT.eventLimit * (FONT.eventLine * lh + LAYOUT.eventLineGap);
   assert.ok(leftHeight <= ref.height, `left height ${leftHeight} > ${ref.height}`);
-  // Right: two number rows, the gap between them only, the
-  // small sleep-date line under the second row, the app row.
+  // Right: SNS pills, asset card, sleep card, app pills, gaps.
+  const assetCardHeight =
+    LAYOUT.cardPadding.top + LAYOUT.cardPadding.bottom + FONT.cellValue * lh;
+  const sleepCardHeight =
+    LAYOUT.cardPadding.top + LAYOUT.cardPadding.bottom +
+    FONT.cellLabel * lh + FONT.sleepValue * lh;
   const rightHeight =
-    pad.top + pad.bottom + 2 * FONT.cellValue * lh + LAYOUT.gridRowGap +
-    FONT.cellSubtext * lh + FONT.appIcon * lh;
+    pad.top + pad.bottom + LAYOUT.snsPillHeight + LAYOUT.cardGap +
+    assetCardHeight + LAYOUT.cardGap + sleepCardHeight +
+    LAYOUT.cardGap + LAYOUT.appPillHeight;
   assert.ok(rightHeight <= ref.height, `right height ${rightHeight} > ${ref.height}`);
 
-  // The widest badge ("99+") fits its cell, vertically too.
-  const badgeWidth = BADGE.size + 2 * LAYOUT.badgeExtraCharWidth;
-  assert.ok(badgeWidth <= LAYOUT.gridColumnWidth);
-  assert.ok(BADGE.size + 2 * LAYOUT.badgeCellSpacer <= FONT.cellValue * lh);
-  // Three fixed-width per-SNS icon+badge columns fit the cell
-  // width and the 40pt row height (icon line + mini badge), and
-  // the widest mini badge ("99+") fits its fixed column.
-  const snsWidth = 3 * LAYOUT.snsColumnWidth + 2 * LAYOUT.snsColumnGap;
-  assert.ok(snsWidth <= LAYOUT.gridColumnWidth, `sns badges ${snsWidth} > cell`);
-  const snsBadgeWidth = LAYOUT.snsBadgeSize +
-    2 * LAYOUT.snsBadgeExtraCharWidth;
-  assert.ok(snsBadgeWidth <= LAYOUT.snsColumnWidth,
-    `sns badge ${snsBadgeWidth} > column ${LAYOUT.snsColumnWidth}`);
-  assert.ok(FONT.snsIcon * lh + LAYOUT.snsBadgeSize <= FONT.cellValue * lh);
-
-  // The longest cell value ("+12.3%", 6 chars at an estimated
-  // 0.55em per glyph) fits the column once minimumScaleFactor
-  // shrinking is allowed, and shrinking stays readable.
+  // The widest fallback badge ("99+") fits the wide pill.
+  const badgeWidth = 20 + 2 * LAYOUT.badgeExtraCharWidth;
+  assert.ok(badgeWidth <= LAYOUT.rightColumnWidth);
   assert.ok(LAYOUT.textMinimumScaleFactor >= 0.7);
+  // Longest asset value ("+12.3%") fits its card half once
+  // minimumScaleFactor shrinking is allowed.
   const cellTextWidth = 6 * 0.55 * FONT.cellValue * LAYOUT.textMinimumScaleFactor;
-  assert.ok(cellTextWidth <= LAYOUT.gridColumnWidth,
-    `cell text ${cellTextWidth} > ${LAYOUT.gridColumnWidth}`);
-  const sleepStepsWidth =
-    4 * 0.55 * FONT.sleepValue + LAYOUT.sleepStepsGap +
-    7 * 0.55 * FONT.stepsValue;
-  assert.ok(sleepStepsWidth <= LAYOUT.sleepCellWidth,
-    `sleep+steps ${sleepStepsWidth} > ${LAYOUT.sleepCellWidth}`);
-  const longestSleepStepsWidth =
-    (5 * 0.55 * FONT.sleepValue + LAYOUT.sleepStepsGap +
-      8 * 0.55 * FONT.stepsValue) * LAYOUT.textMinimumScaleFactor;
-  assert.ok(longestSleepStepsWidth <= LAYOUT.sleepCellWidth,
-    `longest sleep+steps ${longestSleepStepsWidth} > ${LAYOUT.sleepCellWidth}`);
-  const dateWidth = 15 * 0.55 * FONT.cellSubtext;
-  assert.ok(dateWidth <= LAYOUT.sleepCellWidth,
-    `sleep/steps date ${dateWidth} > ${LAYOUT.sleepCellWidth}`);
-  const followerWidth =
-    4 * 0.55 * FONT.cellValue * LAYOUT.textMinimumScaleFactor;
-  assert.ok(followerWidth <= LAYOUT.followerCellWidth,
-    `followers ${followerWidth} > ${LAYOUT.followerCellWidth}`);
+  assert.ok(cellTextWidth <= LAYOUT.followerCellWidth,
+    `cell text ${cellTextWidth} > ${LAYOUT.followerCellWidth}`);
+  const sleepWidth = 5 * 0.55 * FONT.sleepValue * LAYOUT.textMinimumScaleFactor;
+  assert.ok(sleepWidth <= LAYOUT.sleepCellWidth, `sleep ${sleepWidth}`);
+  const stepsWidth = 8 * 0.55 * FONT.stepsValue * LAYOUT.textMinimumScaleFactor;
+  assert.ok(stepsWidth <= LAYOUT.sleepCellWidth, `steps ${stepsWidth}`);
+  // Labelled differing dates fit the steps half, shrunk.
+  const dateWidth = 15 * 0.55 * FONT.cellSubtext * LAYOUT.textMinimumScaleFactor;
+  assert.ok(dateWidth <= LAYOUT.sleepCellWidth, `date ${dateWidth}`);
 });
 
 test("smallLine shows asset delta and the SNS unread total", () => {
@@ -388,7 +389,8 @@ test("APP_LINKS lists Gemini, Dot and Claude duet with icons and tap targets", (
   assert.deepEqual(APP_LINKS.map((a) => a.icon), ["✦", "●", "✳"]);
   // The three symbols must stay visually distinct.
   assert.equal(new Set(APP_LINKS.map((a) => a.icon)).size, 3);
-  assert.equal(APP_LINKS[2].color, "#ff8c42");
+  assert.equal(APP_LINKS[2].color, "#ffffff");
+  assert.equal(APP_LINKS[2].pill, "#0a7a42");
   assert.equal(APP_LINKS[0].url, "googlegemini://");
   assert.equal(APP_LINKS[2].url, "https://claude.ai/duet");
   for (const app of APP_LINKS) {
@@ -620,7 +622,7 @@ function collectTexts(stack, out = []) {
   return out;
 }
 
-test("buildMedium draws weather, eight events, bare numbers, badge and app row", () => {
+test("buildMedium draws date pill, weather, heading, eight events, cards and app pills", () => {
   installDrawingMocks();
   const now = new Date("2030-01-01T09:00:00+09:00");
   const data = {
@@ -634,13 +636,15 @@ test("buildMedium draws weather, eight events, bare numbers, badge and app row",
   };
   const widget = buildMedium(data, now, "");
   const texts = collectTexts(widget);
-  assert.ok(texts.includes("☁️ 5°/12° 20%"));
-  assert.ok(!texts.includes("予定"), "no events heading");
+  assert.ok(texts.includes("☁️ 5°/12°"));
+  assert.ok(texts.includes("20%"));
+  assert.ok(texts.includes("予定"), "events heading shown");
+  assert.ok(texts.includes("08"), "shown event count in heading");
   for (const h of [10, 11, 12, 13, 14, 15, 16, 17]) {
     assert.ok(texts.some((t) => t.includes(`予定${h}`)), `event ${h} shown`);
   }
   assert.ok(!texts.some((t) => t.includes("予定18")), "ninth event dropped");
-  for (const expected of ["-0.2%", "-3", "6:00", "12,345歩", "1/1", "5", "✦", "●", "✳"]) {
+  for (const expected of ["-0.2%", "-3", "睡眠", "6:00", "歩数", "12,345歩", "1/1", "5", "✦", "●", "✳"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
   }
   // No clock mark: the counts are reader unread, not trailing
@@ -649,32 +653,37 @@ test("buildMedium draws weather, eight events, bare numbers, badge and app row",
   assert.ok(!texts.some((t) => t.includes("24時間")), "no 24h wording");
   assert.equal(widget.url, CALENDAR_URL);
   assert.ok(widget.refreshAfterDate instanceof Date);
-  // The drawn padding is the checked LAYOUT padding (14/16/8/12),
-  // not a separate literal that could drift from the budget test.
-  assert.deepEqual(widget.padding, [14, 16, 8, 12]);
+  // The drawn padding is the checked LAYOUT padding, not a
+  // separate literal that could drift from the budget test.
+  assert.deepEqual(widget.padding, [12, 14, 10, 14]);
+  assert.equal(widget.backgroundColor.value, THEME.background);
   const widths = [];
   const collectWidths = (stack) => {
     if (stack.size) widths.push(stack.size.width);
     for (const child of stack.children) collectWidths(child);
   };
   collectWidths(widget);
-  assert.equal(widths.filter((w) => w === LAYOUT.gridColumnWidth).length, 2);
-  assert.equal(widths.filter((w) => w === LAYOUT.followerCellWidth).length, 1);
-  assert.equal(widths.filter((w) => w === LAYOUT.sleepCellWidth).length, 1);
-  // Without the per-SNS split, the fallback badge cell keeps its
-  // /reader tap target.
-  const fallbackUrls = [];
-  const collectFallbackUrls = (stack) => {
-    if (stack.size && stack.size.width === LAYOUT.gridColumnWidth) {
-      fallbackUrls.push(stack.url);
+  // Right column, fallback SNS pill and both cards are the
+  // fixed right-column width; card halves are fixed too.
+  assert.equal(widths.filter((w) => w === LAYOUT.rightColumnWidth).length, 4);
+  assert.equal(widths.filter((w) => w === LAYOUT.followerCellWidth).length, 5);
+  assert.equal(widths.filter((w) => w === LAYOUT.datePillWidth).length, 1);
+  assert.equal(widths.filter((w) => w === LAYOUT.appPillWidth).length, 3);
+  // Without the per-SNS split, the fallback badge pill keeps
+  // its /reader tap target.
+  const wideUrls = [];
+  const collectWideUrls = (stack) => {
+    if (stack.size && stack.size.width === LAYOUT.rightColumnWidth) {
+      wideUrls.push(stack.url);
     }
-    for (const child of stack.children) collectFallbackUrls(child);
+    for (const child of stack.children) collectWideUrls(child);
   };
-  collectFallbackUrls(widget);
-  assert.ok(fallbackUrls.includes("https://freddiefujiwara.com/reader"));
-  // The left column is fixed-width too, so long event titles
-  // cannot push the grid past the right edge.
-  assert.equal(widths.filter((w) => w === LAYOUT.leftColumnWidth).length, 1);
+  collectWideUrls(widget);
+  assert.ok(wideUrls.includes("https://freddiefujiwara.com/reader"));
+  assert.ok(wideUrls.includes("x-apple-health://"), "sleep card opens Health");
+  // The left column (and its heading row) is fixed-width too,
+  // so long event titles cannot push the cards past the edge.
+  assert.equal(widths.filter((w) => w === LAYOUT.leftColumnWidth).length, 2);
 });
 
 test("buildMedium shows no event line at all when there are no events", () => {
@@ -683,6 +692,7 @@ test("buildMedium shows no event line at all when there are no events", () => {
   const data = { ...DUMMY, events: { today: [], tomorrow: [] } };
   const texts = collectTexts(buildMedium(data, now, ""));
   assert.ok(!texts.includes("予定なし"), "no 予定なし placeholder");
+  assert.ok(!texts.includes("予定"), "no heading without events");
   assert.ok(texts.includes("12,345歩"), "previous-day steps shown");
 });
 
@@ -691,7 +701,7 @@ test("buildMedium with empty data and a cache label still draws", () => {
   const now = new Date("2030-01-01T09:00:00+09:00");
   const widget = buildMedium(EMPTY_DATA, now, "1/1 8:00時点");
   const texts = collectTexts(widget);
-  assert.ok(texts[0].includes("1/1 8:00時点"));
+  assert.ok(texts.some((t) => t.includes("1/1 8:00時点")), "cache label shown");
   assert.ok(texts.includes("—"));
   assert.ok(!texts.includes("📈"));
   // Muted badge for an unknown SNS unread count.
@@ -716,45 +726,56 @@ test("buildMedium draws per-SNS icon badges when the split exists", () => {
   // No clock marks on the unread badges.
   assert.equal(texts.filter((t) => t === "◷").length, 0);
   assert.ok(!texts.some((t) => t.includes("24時間")), "no 24h wording");
-  // Each SNS column is fixed-width with no flexible spacers
-  // inside it: flexible spacers let the columns expand past the
-  // cell and clipped the Threads badge (2026-12-19).
-  const snsCols = [];
-  const collectSnsCols = (stack) => {
-    if (stack.size && stack.size.width === LAYOUT.snsColumnWidth) snsCols.push(stack);
-    for (const child of stack.children) collectSnsCols(child);
+  // Each SNS pill is fixed-width with no flexible spacers
+  // inside it, and opens its own app.
+  const snsPills = [];
+  const collectSnsPills = (stack) => {
+    if (stack.size && stack.size.width === LAYOUT.snsPillWidth &&
+        ["twitter://timeline", "instagram://", "barcelona://mainfeed"].includes(stack.url)) {
+      snsPills.push(stack);
+    }
+    for (const child of stack.children) collectSnsPills(child);
   };
-  collectSnsCols(widget);
-  assert.equal(snsCols.length, 3);
-  // Each SNS column opens its own app.
+  collectSnsPills(widget);
+  assert.equal(snsPills.length, 3);
   assert.deepEqual(
-    snsCols.map((col) => col.url),
+    snsPills.map((pill) => pill.url),
     ["twitter://timeline", "instagram://", "barcelona://mainfeed"]
   );
-  // Linked SNS columns are explicitly transparent: on device
-  // they otherwise showed a pale blue background (2026-12-19).
-  for (const col of snsCols) {
-    assert.equal(col.backgroundColor.value, "clear");
+  // Positive counts get the dark-red pill, zero the card pill
+  // (x=2 and threads=2 positive, instagram=1 positive here).
+  for (const pill of snsPills) {
+    assert.equal(pill.backgroundColor.value, THEME.snsPositive);
+    assert.ok(!pill.spacers.includes(undefined), "no flexible spacer in SNS pill");
   }
-  // The parent cell carries no URL of its own when the SNS
-  // columns are linked, so no link is nested inside a link.
-  const cellUrls = [];
-  const collectCellUrls = (stack) => {
-    if (stack.size && stack.size.width === LAYOUT.gridColumnWidth) {
-      cellUrls.push(stack.url);
+  // No wide fallback pill / /reader link behind the SNS pills.
+  const wideUrls = [];
+  const collectWideUrls = (stack) => {
+    if (stack.size && stack.size.width === LAYOUT.rightColumnWidth) {
+      wideUrls.push(stack.url);
     }
-    for (const child of stack.children) collectCellUrls(child);
+    for (const child of stack.children) collectWideUrls(child);
   };
-  collectCellUrls(widget);
-  assert.equal(cellUrls.length, 2);
-  assert.ok(!cellUrls.includes("https://freddiefujiwara.com/reader"),
-    "SNS cell has no /reader link behind the SNS columns");
-  for (const col of snsCols) {
-    assert.ok(!col.spacers.includes(undefined), "no flexible spacer in SNS column");
-    for (const child of col.children) {
-      assert.ok(!child.spacers.includes(undefined),
-        "no flexible spacer in SNS badge row");
+  collectWideUrls(widget);
+  assert.ok(!wideUrls.includes("https://freddiefujiwara.com/reader"),
+    "no /reader fallback behind the SNS pills");
+  // A zero count gets the muted card pill instead.
+  const zeroWidget = buildMedium(
+    { ...DUMMY, reader: { snsUnreadBySns: { x: 0, instagram: 0, threads: 0 } } },
+    now, ""
+  );
+  const zeroPills = [];
+  const collectZero = (stack) => {
+    if (stack.size && stack.size.width === LAYOUT.snsPillWidth &&
+        ["twitter://timeline", "instagram://", "barcelona://mainfeed"].includes(stack.url)) {
+      zeroPills.push(stack);
     }
+    for (const child of stack.children) collectZero(child);
+  };
+  collectZero(zeroWidget);
+  assert.equal(zeroPills.length, 3);
+  for (const pill of zeroPills) {
+    assert.equal(pill.backgroundColor.value, THEME.card);
   }
 });
 
@@ -797,15 +818,32 @@ test("addBadge sizes the pill to the text and greys muted badges", () => {
   const fromString = addBadge(parent, "12");
   assert.equal(fromString.backgroundColor.value, BADGE.color);
   assert.ok(fromString.size.width > BADGE.size);
-  // The widest per-SNS badge ("99+") fits its fixed column and
-  // carries no clock mark.
-  const widestSns = addBadge(
+  // The widest fallback badge ("99+") fits the wide SNS pill
+  // and carries no clock mark.
+  const widest = addBadge(
     parent, { text: "99+", muted: false },
-    LAYOUT.snsBadgeSize, LAYOUT.snsBadgeFont,
-    LAYOUT.snsBadgeExtraCharWidth
+    20, FONT.snsCount, LAYOUT.badgeExtraCharWidth
   );
-  assert.ok(widestSns.size.width <= LAYOUT.snsColumnWidth);
-  assert.ok(!collectTexts(widestSns).includes("◷"));
+  assert.ok(widest.size.width <= LAYOUT.rightColumnWidth);
+  assert.ok(!collectTexts(widest).includes("◷"));
+});
+
+test("addCard and addDivider draw the card chrome", () => {
+  installDrawingMocks();
+  const parent = new MockStack();
+  const card = addCard(parent, 100, 26);
+  assert.equal(card.backgroundColor.value, THEME.card);
+  assert.equal(card.borderColor.value, THEME.cardBorder);
+  assert.equal(card.borderWidth, 1);
+  assert.equal(card.cornerRadius, 13);
+  assert.equal(card.size.width, 100);
+  const tall = addCard(parent, 100, 0, THEME.snsPositive, THEME.snsPositiveBorder);
+  assert.equal(tall.backgroundColor.value, THEME.snsPositive);
+  assert.equal(tall.cornerRadius, 14);
+  const divider = addDivider(parent, 24);
+  assert.equal(divider.backgroundColor.value, THEME.cardBorder);
+  assert.equal(divider.size.width, LAYOUT.dividerWidth);
+  assert.equal(divider.size.height, 24);
 });
 
 test("headerLine appends the label only when present", () => {

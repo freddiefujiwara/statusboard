@@ -2,45 +2,39 @@
 // These must be at the very top of the file. Do not edit.
 // icon-color: deep-gray; icon-glyph: magic;
 // StatusBoard — real data from the statusboard-gas aggregate API.
-// Layout A (information first):
-//   Medium left top    = date / weather icon / min-max temp / rain
-//     chance, tapping through to the Yahoo! Weather app.
-//   Medium left bottom = upcoming events (starting at or after
-//     now, through the next 30 days, nearest first, eight lines
-//     as before, no heading so one more line fits), tapping
-//     through to
-//     Google Calendar. Tomorrow reads 明日, later days carry
-//     their date. Shown only when there is an upcoming
-//     event: with none, no line at all (owner's request
-//     2026-12-20, replacing the old 予定なし line).
-//   Medium right top = 2x2 grid, each cell taps through to its app:
-//     asset delta -> /asset       SNS unread -> each SNS app
-//     followers delta -> /social  sleep           -> Health app
-//     (the SNS unread fallback total badge taps through to /reader)
-//     No icons or labels at all (owner's choice 2026-12-19):
-//     the numbers alone, as large as the cells allow. Sleep is
-//     the one exception: it reads as hours:minutes ("6:01", to
-//     compare directly with the Health app) with its wake date
-//     ("12/18") in small type under it, because without the
-//     date it was compared against the wrong day (2026-12-19).
-//     The previous day's step count sits beside the sleep
-//     time on the same line ("7:39 · 12,345歩", owner's
-//     request 2026-12-20), with the shared date in small type
-//     under them; when the dates differ, both are labelled
-//     under the line so neither value is misdated.
-//     The
-//     SNS cell shows per-SNS icon + unread count badges
-//     (X / Instagram / Threads): the unread counts the owner
-//     sees in /reader (reader.snsUnreadBySns, the five 個人
-//     notification feeds split by service), red when positive,
-//     grey "0" at zero, grey "—" when unknown. Until reader-gas
-//     serves the split, it falls back to the single total badge
-//     (reader.snsUnread). This replaced the trailing-24h
-//     reaction badges (and their clock mark) on 2026-12-20:
-//     the owner chose the reader's unread counts, which know
-//     read from unread, over reaction counts, which do not.
-//   Medium right bottom = Gemini / Dot / Claude duet icons only
-//     (no names); each icon opens its app (see APP_LINKS).
+// Layout (card design, owner's reference image 2026-12-20):
+//   Medium left top    = date pill (SUN 20) beside the weather
+//     icon / min-max temp / rain chance, tapping through to
+//     the Yahoo! Weather app.
+//   Medium left bottom = "予定" heading with the shown count,
+//     then upcoming events (starting at or after now, through
+//     the next 30 days, nearest first, eight lines as before),
+//     tapping through to Google Calendar. Tomorrow reads 明日,
+//     later days carry their date. Shown only when there is an
+//     upcoming event: with none, no heading and no line at all
+//     (owner's request 2026-12-20).
+//   Medium right, top to bottom, each part tapping through to
+//   its app:
+//     SNS unread pills (X / Instagram / Threads icon + count,
+//       dark red tint when positive; the fallback total badge
+//       taps through to /reader until reader-gas serves the
+//       split). The counts are the unread counts the owner
+//       sees in /reader (reader.snsUnreadBySns).
+//     Asset delta and follower delta side by side in one card
+//       (-> /asset, /social), divided by a thin rule.
+//     Sleep and the previous day's steps side by side in one
+//       card (-> Health app), labelled 睡眠 / 歩数 with the
+//       date at the card's top right; when the sleep and
+//       steps dates differ, both are labelled there so
+//       neither value is misdated. Sleep reads as
+//       hours:minutes ("7:39") to compare directly with the
+//       Health app.
+//     Gemini / Dot / Claude duet icons, each in its own pill.
+//   The whole widget is dark blue-grey with rounded cards and
+//   thin borders, after the reference image. The medium
+//   widget is wider than the image, so the numbers are a
+//   little smaller than the image to keep eight event lines
+//   and every card inside the height budget.
 //   Small = date / weather / one numbers line.
 //
 // Data: one GET to the statusboard-gas /exec endpoint below, with
@@ -95,9 +89,9 @@ const EMPTY_DATA = {
 // The symbols are plain text glyphs so they render reliably in
 // Scriptable and the three items stay visually distinct.
 const APP_LINKS = [
-  { name: "Gemini", icon: "✦", color: "#a78bfa", url: "googlegemini://" },
-  { name: "Dot", icon: "●", color: "#f5f5f7", url: "chatgpt://" },
-  { name: "Claude duet", icon: "✳", color: "#ff8c42", url: "https://claude.ai/duet" },
+  { name: "Gemini", icon: "✦", color: "#a78bfa", pill: "#1d2a38", url: "googlegemini://" },
+  { name: "Dot", icon: "●", color: "#f5f5f7", pill: "#1d2a38", url: "chatgpt://" },
+  { name: "Claude duet", icon: "✳", color: "#ffffff", pill: "#0a7a42", url: "https://claude.ai/duet" },
 ];
 
 // The label shown for one item in the bottom-right icon row:
@@ -116,17 +110,25 @@ function appIconLabel(app) {
 // numbers alone in each cell; the columns widened with them
 // and the badge grew to match, so the right side has no gaps.
 const FONT = {
-  date: 16,
-  weather: 26,
+  dateDow: 11,
+  dateDay: 20,
+  dateLabel: 8,
+  weather: 20,
+  precip: 15,
+  eventHeading: 11,
   eventLine: 11,
-  cellValue: 40,
-  // Sleep and steps share one line, so neither can stay at
-  // 40: sleep leads at 27, steps follow at 14.
-  sleepValue: 27,
-  stepsValue: 14,
-  cellSubtext: 11,
-  snsIcon: 15,
-  appIcon: 44,
+  // Asset / follower numbers inside their shared card, and
+  // sleep / steps inside theirs: smaller than the old bare
+  // 40pt grid numbers because each pair now shares one card
+  // in the narrower right column (see the height budget).
+  cellValue: 28,
+  cellLabel: 9,
+  sleepValue: 24,
+  stepsValue: 20,
+  cellSubtext: 9,
+  snsIcon: 13,
+  snsCount: 13,
+  appIcon: 22,
   smallDate: 14,
   smallWeather: 26,
   smallLine: 16,
@@ -154,41 +156,56 @@ const FONT = {
 // to the right padding edge.
 const LAYOUT = {
   referenceMedium: { width: 364, height: 182 },
-  mediumPadding: { top: 14, left: 16, bottom: 8, right: 12 },
+  mediumPadding: { top: 12, left: 14, bottom: 10, right: 14 },
   smallPadding: { top: 14, left: 16, bottom: 14, right: 16 },
-  columnSpacer: 4,
-  leftColumnWidth: 136,
-  gridColumnWidth: 94,
-  // The bottom grid row trades width: followers rarely need
-  // more than "+16", while sleep + steps side by side do.
-  // 70 + 6 + 118 keeps the row the same total width.
-  followerCellWidth: 70,
-  sleepCellWidth: 118,
-  sleepStepsGap: 4,
-  gridColumnGap: 6,
-  // Between the two grid rows only (not after the second row).
-  // 6 -> 3 on 2026-12-19 to pay for the sleep date line under
-  // the sleep number without shrinking the 40pt numbers.
-  gridRowGap: 3,
-  badgeCellSpacer: 3,
-  badgeExtraCharWidth: 7,
-  // Per-SNS unread badges. The clock mark the trailing-24h
-  // reaction badges carried is gone (2026-12-20: the counts are
-  // reader unread now), so the badge is back to its pre-clock
-  // size (19, font 13); the widest badge ("99+") still fits its
-  // fixed 30pt column.
-  snsBadgeSize: 19,
-  snsBadgeFont: 13,
-  snsBadgeExtraCharWidth: 3,
-  snsColumnWidth: 30,
-  snsColumnGap: 2,
-  headerWeatherGap: 4,
-  weatherEventsGap: 4,
+  columnSpacer: 6,
+  // Left column carries the date/weather row and the events;
+  // the right column carries the SNS pills and the cards.
+  // 14 + 178 + 6 + 150 + 14 = 362, inside the 364 reference.
+  leftColumnWidth: 178,
+  rightColumnWidth: 150,
+  datePillWidth: 62,
+  datePillHeight: 32,
+  datePillGap: 6,
+  weatherGap: 4,
+  weatherEventsGap: 6,
+  eventHeadingGap: 3,
   eventLimit: 8,
   eventLineGap: 0,
+  // Right column rows and the gaps between them. Three pills
+  // across the 150pt column: 3 * 46 + 2 * 5 = 148.
+  snsPillWidth: 46,
+  snsPillHeight: 26,
+  snsPillGap: 5,
+  cardGap: 5,
+  cardPadding: { top: 5, left: 8, bottom: 5, right: 8 },
+  // Card halves: (150 - 16 padding - 1 divider - 2 * 1 gap) / 2.
+  followerCellWidth: 65,
+  sleepCellWidth: 65,
+  dividerWidth: 1,
+  dividerGap: 1,
+  appPillWidth: 46,
+  appPillHeight: 28,
+  appPillGap: 5,
+  badgeExtraCharWidth: 7,
   textMinimumScaleFactor: 0.7,
   smallHeaderGap: 4,
   smallWeatherGap: 6,
+};
+
+// Card colours after the reference image: dark blue-grey
+// background, slightly lighter cards, thin borders.
+const THEME = {
+  background: "#141e28",
+  card: "#1d2a38",
+  cardBorder: "#33465a",
+  datePill: "#24384a",
+  text: "#ffffff",
+  muted: "#9fb3c8",
+  accent: "#7fd4ff",
+  snsPositive: "#3a1f2b",
+  snsPositiveBorder: "#6e2b3d",
+  snsPositiveText: "#ff7a90",
 };
 
 // Yahoo! Weather app URL scheme (unofficial; verify on device).
@@ -197,9 +214,14 @@ const CALENDAR_URL = "googlecalendar://";
 // Apple Health app URL scheme (unofficial; verify on device).
 const HEALTH_URL = "x-apple-health://";
 
-function headerText(date) {
+function headerParts(date) {
   const dow = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][date.getDay()];
-  return `${dow} ${date.getDate()}`;
+  return { dow, day: String(date.getDate()) };
+}
+
+function headerText(date) {
+  const parts = headerParts(date);
+  return `${parts.dow} ${parts.day}`;
 }
 
 function isNum(value) {
@@ -282,19 +304,27 @@ function sleepStepsDateText(health) {
 // tempMax, tempMin, precipChance, asOf }; a null section (or one
 // with nothing usable) reads "—", and individual missing fields
 // read "—" in place rather than dropping the whole line.
-function weatherLine(data) {
+function weatherParts(data) {
   const w = section(data, "weather");
-  if (!w) return "—";
+  if (!w) return null;
   const hasTemp = isNum(w.tempMin) || isNum(w.tempMax);
   const hasPrecip = isNum(w.precipChance);
-  if (!w.icon && !hasTemp && !hasPrecip) {
-    return typeof w.summary === "string" && w.summary !== "" ? w.summary : "—";
-  }
-  const icon = typeof w.icon === "string" && w.icon !== "" ? w.icon : "—";
+  if (!w.icon && !hasTemp && !hasPrecip) return null;
   const min = isNum(w.tempMin) ? `${Math.round(w.tempMin)}°` : "—";
   const max = isNum(w.tempMax) ? `${Math.round(w.tempMax)}°` : "—";
-  const precip = hasPrecip ? `${Math.round(w.precipChance)}%` : "—";
-  return `${icon} ${min}/${max} ${precip}`;
+  return {
+    icon: typeof w.icon === "string" && w.icon !== "" ? w.icon : "—",
+    temp: `${min}/${max}`,
+    precip: hasPrecip ? `${Math.round(w.precipChance)}%` : "—",
+  };
+}
+
+function weatherLine(data) {
+  const parts = weatherParts(data);
+  if (parts) return `${parts.icon} ${parts.temp} ${parts.precip}`;
+  const w = section(data, "weather");
+  if (!w) return "—";
+  return typeof w.summary === "string" && w.summary !== "" ? w.summary : "—";
 }
 
 // The event lines shown at the bottom left: events starting at
@@ -588,150 +618,216 @@ function headerLine(now, label) {
   return label ? `${headerText(now)} ・ ${label}` : headerText(now);
 }
 
+// A rounded card / pill stack in the reference-image style:
+// filled background, thin border, centred content. `fill` and
+// `border` default to the card colours; SNS pills pass their
+// positive (dark red) or muted colours instead.
+function addCard(parent, width, height, fill, border) {
+  const card = parent.addStack();
+  card.backgroundColor = new Color(fill || THEME.card);
+  card.borderColor = new Color(border || THEME.cardBorder);
+  card.borderWidth = 1;
+  card.cornerRadius = height ? Math.min(14, height / 2) : 14;
+  card.size = new Size(width, height);
+  card.centerAlignContent();
+  return card;
+}
+
+// The thin vertical rule between the two halves of a card.
+function addDivider(parent, height) {
+  const divider = parent.addStack();
+  divider.backgroundColor = new Color(THEME.cardBorder);
+  divider.size = new Size(LAYOUT.dividerWidth, height);
+  return divider;
+}
+
 function buildMedium(data, now, label) {
   const w = new ListWidget();
-  w.backgroundColor = new Color("#1c1c1e");
+  w.backgroundColor = new Color(THEME.background);
   const pad = LAYOUT.mediumPadding;
   w.setPadding(pad.top, pad.left, pad.bottom, pad.right);
   w.refreshAfterDate = nextRefreshDate(now);
-
   w.url = CALENDAR_URL;
+
   const row = w.addStack();
   row.layoutHorizontally();
 
+  // Left column: date pill + weather, then the events.
   const left = row.addStack();
   left.layoutVertically();
   // Fixed width: long event titles truncate inside the column
-  // instead of pushing the right grid past the widget edge.
+  // instead of pushing the right column past the widget edge.
   left.size = new Size(LAYOUT.leftColumnWidth, 0);
 
-  const weatherStack = left.addStack();
-  weatherStack.layoutVertically();
-  weatherStack.url = WEATHER_URL;
-  addText(weatherStack, headerLine(now, label), FONT.date, "#aeaeb2", "medium");
-  weatherStack.addSpacer(LAYOUT.headerWeatherGap);
-  addText(weatherStack, weatherLine(data), FONT.weather, "#ffffff", "light");
+  const topRow = left.addStack();
+  topRow.layoutHorizontally();
+  topRow.centerAlignContent();
+  topRow.url = WEATHER_URL;
+  const datePill = addCard(
+    topRow, LAYOUT.datePillWidth, LAYOUT.datePillHeight, THEME.datePill
+  );
+  datePill.layoutHorizontally();
+  const parts = headerParts(now);
+  addText(datePill, parts.dow, FONT.dateDow, THEME.muted, "medium");
+  datePill.addSpacer(LAYOUT.weatherGap);
+  addText(datePill, parts.day, FONT.dateDay, THEME.text, "medium");
+  topRow.addSpacer(LAYOUT.datePillGap);
+  const weather = weatherParts(data);
+  if (weather) {
+    addText(topRow, `${weather.icon} ${weather.temp}`, FONT.weather, THEME.text, "light");
+    topRow.addSpacer(LAYOUT.weatherGap);
+    addText(topRow, weather.precip, FONT.precip, THEME.accent, "medium");
+  } else {
+    addText(topRow, weatherLine(data), FONT.weather, THEME.text, "light");
+  }
+  if (label) {
+    // Cache / not-fetched label, small beside the weather so
+    // stale data is never mistaken for live data.
+    topRow.addSpacer(LAYOUT.weatherGap);
+    addText(topRow, label, FONT.dateLabel, THEME.muted, "medium");
+  }
   left.addSpacer(LAYOUT.weatherEventsGap);
 
-  // No "予定" heading: the freed line shows one more event.
   const calendarStack = left.addStack();
   calendarStack.layoutVertically();
   calendarStack.url = CALENDAR_URL;
-  for (const ev of eventLines(data && data.events, now)) {
-    addText(calendarStack, ev, FONT.eventLine, "#ffffff");
+  const lines = eventLines(data && data.events, now);
+  if (lines.length > 0 && lines[0] !== "—") {
+    // Heading with the shown count, after the reference image.
+    const heading = calendarStack.addStack();
+    heading.layoutHorizontally();
+    heading.size = new Size(LAYOUT.leftColumnWidth, 0);
+    addText(heading, "予定", FONT.eventHeading, THEME.muted, "medium");
+    heading.addSpacer();
+    addText(
+      heading, String(lines.length).padStart(2, "0"),
+      FONT.eventHeading, THEME.muted, "medium"
+    );
+    calendarStack.addSpacer(LAYOUT.eventHeadingGap);
+  }
+  for (const ev of lines) {
+    addText(calendarStack, ev, FONT.eventLine, THEME.text);
     calendarStack.addSpacer(LAYOUT.eventLineGap);
   }
 
   row.addSpacer(LAYOUT.columnSpacer);
   // Flexible space absorbs any width beyond the budget, keeping
-  // the grid anchored to the right padding edge.
+  // the right column anchored to the right padding edge.
   row.addSpacer();
 
+  // Right column: SNS pills, asset/follower card, sleep/steps
+  // card, app pills.
   const right = row.addStack();
   right.layoutVertically();
+  right.size = new Size(LAYOUT.rightColumnWidth, 0);
+  const cells = rightTopCells(data);
+  const assetCell = cells[0][0];
+  const snsCell = cells[0][1];
+  const followerCell = cells[1][0];
+  const sleepCell = cells[1][1];
 
-  const rightTop = right.addStack();
-  rightTop.layoutVertically();
-  rightTopCells(data).forEach((cells, rowIndex) => {
-    const gridRow = rightTop.addStack();
-    gridRow.layoutHorizontally();
-    cells.forEach((cell, i) => {
-      if (i > 0) gridRow.addSpacer(LAYOUT.gridColumnGap);
-      const stack = gridRow.addStack();
-      stack.layoutVertically();
-      // Fixed column width so the two columns line up. Wide
-      // enough for a 40pt value like "+1.1%" with only slight
-      // shrinking, and wide enough that the grid fills the
-      // right side of the widget instead of leaving a gap.
-      stack.size = new Size(cell.width || LAYOUT.gridColumnWidth, 0);
-      // With per-SNS badges each column carries its own app link,
-      // so the cell itself gets no URL: a link nested inside a
-      // link made iOS paint a pale blue background behind each
-      // SNS column (owner's screenshot 2026-12-19). The fallback
-      // total badge keeps the cell's /reader tap target.
-      if (!cell.snsBadges) stack.url = cell.url;
-      if (cell.snsBadges) {
-        // Per-SNS icon + count badges filling the cell: three
-        // columns, icon above its count badge.
-        const snsRow = stack.addStack();
-        snsRow.layoutHorizontally();
-        snsRow.centerAlignContent();
-        cell.snsBadges.forEach((sns, j) => {
-          if (j > 0) snsRow.addSpacer(LAYOUT.snsColumnGap);
-          const col = snsRow.addStack();
-          col.layoutVertically();
-          col.centerAlignContent();
-          // Fixed column width and no flexible spacers: flexible
-          // spacers here let each column expand past the cell and
-          // clipped the Threads badge at the right edge.
-          col.size = new Size(LAYOUT.snsColumnWidth, 0);
-          // Each SNS column opens its own app, not /reader.
-          col.url = sns.url;
-          // Explicitly transparent: linked stacks otherwise get a
-          // pale blue background on device (2026-12-19 screenshot).
-          // Color.clear() is Scriptable's transparent color.
-          col.backgroundColor = Color.clear();
-          addText(col, sns.icon, FONT.snsIcon, sns.color, "medium");
-          const badgeRow = col.addStack();
-          badgeRow.layoutHorizontally();
-          badgeRow.centerAlignContent();
-          addBadge(
-            badgeRow, sns,
-            LAYOUT.snsBadgeSize, LAYOUT.snsBadgeFont,
-            LAYOUT.snsBadgeExtraCharWidth
-          );
-        });
-      } else if (cell.badge) {
-        // Badge only (no label), centred in the cell so the
-        // cell does not look empty next to the big numbers.
-        stack.addSpacer(LAYOUT.badgeCellSpacer);
-        const badgeRow = stack.addStack();
-        badgeRow.layoutHorizontally();
-        badgeRow.centerAlignContent();
-        badgeRow.addSpacer();
-        addBadge(badgeRow, cell.badge);
-        badgeRow.addSpacer();
-        stack.addSpacer(LAYOUT.badgeCellSpacer);
-      } else {
-        if (cell.sideText) {
-          // Sleep time and previous-day steps side by side on
-          // one line (owner's request 2026-12-20), date under.
-          const line = stack.addStack();
-          line.layoutHorizontally();
-          line.centerAlignContent();
-          addText(line, cell.text, FONT.sleepValue, "#64d2ff", "medium");
-          line.addSpacer(LAYOUT.sleepStepsGap);
-          addText(line, cell.sideText, FONT.stepsValue, "#64d2ff", "medium");
-        } else {
-          addText(stack, cell.text, FONT.cellValue, "#64d2ff", "medium");
-        }
-        if (cell.subtext) {
-          // Small date at the cell's bottom right, under the
-          // sleep line; the flexible spacer before the app row
-          // absorbs its height (see gridRowGap).
-          const subRow = stack.addStack();
-          subRow.layoutHorizontally();
-          subRow.addSpacer();
-          addText(subRow, cell.subtext, FONT.cellSubtext, "#aeaeb2", "medium");
-        }
-      }
+  const snsRow = right.addStack();
+  snsRow.layoutHorizontally();
+  if (snsCell.snsBadges) {
+    snsCell.snsBadges.forEach((sns, j) => {
+      if (j > 0) snsRow.addSpacer(LAYOUT.snsPillGap);
+      const pill = addCard(
+        snsRow, LAYOUT.snsPillWidth, LAYOUT.snsPillHeight,
+        sns.muted ? THEME.card : THEME.snsPositive,
+        sns.muted ? THEME.cardBorder : THEME.snsPositiveBorder
+      );
+      pill.layoutHorizontally();
+      // Each SNS pill opens its own app, not /reader.
+      pill.url = sns.url;
+      addText(pill, sns.icon, FONT.snsIcon, sns.color, "medium");
+      pill.addSpacer(LAYOUT.weatherGap);
+      addText(
+        pill, sns.text, FONT.snsCount,
+        sns.muted ? THEME.text : THEME.snsPositiveText, "medium"
+      );
     });
-    if (rowIndex === 0) rightTop.addSpacer(LAYOUT.gridRowGap);
-  });
+  } else {
+    // Fallback total badge in one wide pill, tapping to /reader.
+    const pill = addCard(snsRow, LAYOUT.rightColumnWidth, LAYOUT.snsPillHeight);
+    pill.layoutHorizontally();
+    pill.url = snsCell.url;
+    addBadge(pill, snsCell.badge, 20, FONT.snsCount, LAYOUT.badgeExtraCharWidth);
+  }
+  right.addSpacer(LAYOUT.cardGap);
 
-  // Flexible space pushes the app row to the bottom, so the
-  // right side is filled evenly instead of gapping in the middle.
-  right.addSpacer();
+  // Asset delta and follower delta in one card, thin rule
+  // between them. Each half keeps its own tap target and an
+  // explicitly transparent background, so iOS does not paint
+  // a pale blue link background over the card.
+  const assetCard = addCard(right, LAYOUT.rightColumnWidth, 0);
+  assetCard.layoutHorizontally();
+  assetCard.setPadding(
+    LAYOUT.cardPadding.top, LAYOUT.cardPadding.left,
+    LAYOUT.cardPadding.bottom, LAYOUT.cardPadding.right
+  );
+  const assetHalf = assetCard.addStack();
+  assetHalf.layoutVertically();
+  assetHalf.centerAlignContent();
+  assetHalf.size = new Size(LAYOUT.followerCellWidth, 0);
+  assetHalf.url = assetCell.url;
+  assetHalf.backgroundColor = Color.clear();
+  addText(assetHalf, assetCell.text, FONT.cellValue, THEME.accent, "medium");
+  assetCard.addSpacer(LAYOUT.dividerGap);
+  addDivider(assetCard, FONT.cellValue);
+  assetCard.addSpacer(LAYOUT.dividerGap);
+  const followerHalf = assetCard.addStack();
+  followerHalf.layoutVertically();
+  followerHalf.centerAlignContent();
+  followerHalf.size = new Size(LAYOUT.followerCellWidth, 0);
+  followerHalf.url = followerCell.url;
+  followerHalf.backgroundColor = Color.clear();
+  addText(followerHalf, followerCell.text, FONT.cellValue, THEME.accent, "medium");
+  right.addSpacer(LAYOUT.cardGap);
+
+  // Sleep and previous-day steps in one card, labelled, with
+  // the date at the top right. The whole card opens Health.
+  const sleepCard = addCard(right, LAYOUT.rightColumnWidth, 0);
+  sleepCard.layoutHorizontally();
+  sleepCard.setPadding(
+    LAYOUT.cardPadding.top, LAYOUT.cardPadding.left,
+    LAYOUT.cardPadding.bottom, LAYOUT.cardPadding.right
+  );
+  sleepCard.url = sleepCell.url;
+  const sleepHalf = sleepCard.addStack();
+  sleepHalf.layoutVertically();
+  sleepHalf.size = new Size(LAYOUT.sleepCellWidth, 0);
+  addText(sleepHalf, "睡眠", FONT.cellLabel, THEME.muted, "medium");
+  addText(sleepHalf, sleepCell.text, FONT.sleepValue, THEME.text, "medium");
+  sleepCard.addSpacer(LAYOUT.dividerGap);
+  addDivider(sleepCard, FONT.sleepValue + FONT.cellLabel);
+  sleepCard.addSpacer(LAYOUT.dividerGap);
+  const stepsHalf = sleepCard.addStack();
+  stepsHalf.layoutVertically();
+  stepsHalf.size = new Size(LAYOUT.sleepCellWidth, 0);
+  const stepsLabel = stepsHalf.addStack();
+  stepsLabel.layoutHorizontally();
+  stepsLabel.size = new Size(LAYOUT.sleepCellWidth, 0);
+  addText(stepsLabel, "歩数", FONT.cellLabel, THEME.muted, "medium");
+  if (sleepCell.subtext) {
+    stepsLabel.addSpacer();
+    addText(stepsLabel, sleepCell.subtext, FONT.cellSubtext, THEME.muted, "medium");
+  }
+  addText(
+    stepsHalf, sleepCell.sideText || "—",
+    FONT.stepsValue, THEME.text, "medium"
+  );
+  right.addSpacer(LAYOUT.cardGap);
 
   const appRow = right.addStack();
   appRow.layoutHorizontally();
-  appRow.centerAlignContent();
   APP_LINKS.forEach((app, i) => {
-    if (i > 0) appRow.addSpacer();
-    const stack = appRow.addStack();
-    stack.layoutVertically();
-    stack.url = app.url;
-    addText(stack, appIconLabel(app), FONT.appIcon, app.color, "medium");
+    if (i > 0) appRow.addSpacer(LAYOUT.appPillGap);
+    const pill = addCard(
+      appRow, LAYOUT.appPillWidth, LAYOUT.appPillHeight, app.pill
+    );
+    pill.layoutVertically();
+    pill.url = app.url;
+    addText(pill, appIconLabel(app), FONT.appIcon, app.color, "medium");
   });
 
   return w;
@@ -739,7 +835,7 @@ function buildMedium(data, now, label) {
 
 function buildSmall(data, now, label) {
   const w = new ListWidget();
-  w.backgroundColor = new Color("#1c1c1e");
+  w.backgroundColor = new Color(THEME.background);
   const pad = LAYOUT.smallPadding;
   w.setPadding(pad.top, pad.left, pad.bottom, pad.right);
   w.refreshAfterDate = nextRefreshDate(now);
@@ -808,12 +904,12 @@ async function loadDisplayData() {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     API_URL, KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
-    APP_LINKS, FONT, LAYOUT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
-    headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
+    APP_LINKS, FONT, LAYOUT, THEME, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
+    headerText, headerParts, weatherLine, weatherParts, eventLines, rightTopCells, appIconLabel,
     smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, formatSignedPercent, formatSignedCount,
     formatSleep, sleepDateLabel, formatSteps, sleepStepsDateText, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
-    addText, addBadge, headerLine, buildMedium, buildSmall,
+    addText, addBadge, addCard, addDivider, headerLine, buildMedium, buildSmall,
     cachePath, readCache, writeCache, readToken, loadDisplayData,
   };
 }
