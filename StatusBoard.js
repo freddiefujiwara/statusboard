@@ -6,7 +6,7 @@
 //   Medium left top    = date / weather icon / min-max temp / rain
 //     chance, tapping through to the Yahoo! Weather app.
 //   Medium left bottom = upcoming events (today + tomorrow,
-//     starting at or after now, nearest first, six lines, no
+//     starting at or after now, nearest first, eight lines, no
 //     heading so one more line fits), tapping through to
 //     Google Calendar. Shown only when there is an upcoming
 //     event: with none, no line at all (owner's request
@@ -21,10 +21,11 @@
 //     compare directly with the Health app) with its wake date
 //     ("12/18") in small type under it, because without the
 //     date it was compared against the wrong day (2026-12-19).
-//     The previous day's step count shares that small line
-//     ("12/19 · 12,345歩", owner's request 2026-12-20): the
-//     steps date leads when it differs from the sleep date,
-//     and either part stands alone when the other is missing.
+//     The previous day's step count sits beside the sleep
+//     time on the same line ("7:39 · 12,345歩", owner's
+//     request 2026-12-20), with the shared date in small type
+//     under them; when the dates differ, both are labelled
+//     under the line so neither value is misdated.
 //     The
 //     SNS cell shows per-SNS icon + unread count badges
 //     (X / Instagram / Threads): the unread counts the owner
@@ -106,16 +107,21 @@ function appIconLabel(app) {
 
 // Font sizes. Everything except the individual event lines is
 // as large as the medium widget allows without clipping
-// (owner's request 2026-12-18); event lines stay at 12.5 so
-// long titles still fit. The right-top numbers went 30 -> 40
+// (owner's request 2026-12-18); event lines are 11 so eight
+// of them fit (owner's request 2026-12-20: show as many
+// events as possible). The right-top numbers went 30 -> 40
 // on 2026-12-19 when their icons were dropped too, leaving the
 // numbers alone in each cell; the columns widened with them
 // and the badge grew to match, so the right side has no gaps.
 const FONT = {
   date: 16,
   weather: 26,
-  eventLine: 12.5,
+  eventLine: 11,
   cellValue: 40,
+  // Sleep and steps share one line, so neither can stay at
+  // 40: sleep leads at 27, steps follow at 14.
+  sleepValue: 27,
+  stepsValue: 14,
   cellSubtext: 11,
   snsIcon: 15,
   appIcon: 44,
@@ -151,6 +157,12 @@ const LAYOUT = {
   columnSpacer: 4,
   leftColumnWidth: 136,
   gridColumnWidth: 94,
+  // The bottom grid row trades width: followers rarely need
+  // more than "+16", while sleep + steps side by side do.
+  // 70 + 6 + 118 keeps the row the same total width.
+  followerCellWidth: 70,
+  sleepCellWidth: 118,
+  sleepStepsGap: 4,
   gridColumnGap: 6,
   // Between the two grid rows only (not after the second row).
   // 6 -> 3 on 2026-12-19 to pay for the sleep date line under
@@ -170,8 +182,8 @@ const LAYOUT = {
   snsColumnGap: 2,
   headerWeatherGap: 4,
   weatherEventsGap: 4,
-  eventLimit: 6,
-  eventLineGap: 1,
+  eventLimit: 8,
+  eventLineGap: 0,
   textMinimumScaleFactor: 0.7,
   smallHeaderGap: 4,
   smallWeatherGap: 6,
@@ -243,26 +255,24 @@ function formatSteps(value) {
   return `${String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}歩`;
 }
 
-// The small line under the sleep number: wake date and
-// previous-day steps. Same date (the usual morning case, sleep
-// wake date = yesterday = steps date) reads "12/19 · 12,345歩";
-// different dates keep both ("12/19 · 12/18 12,345歩") so
-// neither value is mistaken for the other day's. Either part
-// alone stands by itself; neither usable means null (no line).
-function sleepStepsSubtext(health) {
+// The small date line under the sleep + steps line. Same date
+// (the usual morning case, sleep wake date = yesterday =
+// steps date) is shown once ("12/19"); different dates are
+// both labelled ("睡眠12/19 · 歩数12/18") so neither value
+// is mistaken for the other day's. Either date alone stands
+// by itself; neither usable means null (no line).
+function sleepStepsDateText(health) {
   const sleepDate = health && formatSleep(health.sleepMinutes) !== "—"
     ? sleepDateLabel(health.sleepAsOf)
     : null;
   const steps = health ? formatSteps(health.stepsPreviousDay) : null;
   const stepsDate = steps ? sleepDateLabel(health.stepsAsOf) : null;
-  if (sleepDate && steps) {
-    return stepsDate && stepsDate !== sleepDate
-      ? `${sleepDate} · ${stepsDate} ${steps}`
-      : `${sleepDate} · ${steps}`;
+  if (sleepDate && stepsDate) {
+    return stepsDate !== sleepDate
+      ? `睡眠${sleepDate} · 歩数${stepsDate}`
+      : sleepDate;
   }
-  if (sleepDate) return sleepDate;
-  if (steps) return stepsDate ? `${stepsDate} ${steps}` : steps;
-  return null;
+  return sleepDate || stepsDate;
 }
 
 // The weather line shown at the top left: icon, min/max, rain
@@ -390,9 +400,10 @@ function snsUnreadBadges(data) {
 // Returns two rows of two cells; each cell is { text, url } and
 // tapping the cell opens url. Null sections read "—". Asset,
 // followers and sleep are the bare number, with no icon or
-// text label; the sleep cell also carries `subtext`, its wake
-// date as "12/18" (null when the date or the value is unknown,
-// so a bare "—" never gets a date). The SNS unread cell has no
+// text label; the sleep cell also carries `sideText`, the
+// previous day's steps beside the sleep time, and `subtext`,
+// the date line under them (null when no date is usable, so
+// a bare "—" never gets a date). The SNS unread cell has no
 // label or value line:
 // its count is the `badge` ({ text, muted }), centred in the
 // cell and sized to match the numbers around it.
@@ -416,11 +427,14 @@ function rightTopCells(data) {
     [
       {
         text: formatSignedCount(social && social.followersDelta),
+        width: LAYOUT.followerCellWidth,
         url: "https://freddiefujiwara.com/social",
       },
       {
         text: formatSleep(health && health.sleepMinutes),
-        subtext: sleepStepsSubtext(health),
+        sideText: health ? formatSteps(health.stepsPreviousDay) : null,
+        subtext: sleepStepsDateText(health),
+        width: LAYOUT.sleepCellWidth,
         url: HEALTH_URL,
       },
     ],
@@ -616,7 +630,7 @@ function buildMedium(data, now, label) {
       // enough for a 40pt value like "+1.1%" with only slight
       // shrinking, and wide enough that the grid fills the
       // right side of the widget instead of leaving a gap.
-      stack.size = new Size(LAYOUT.gridColumnWidth, 0);
+      stack.size = new Size(cell.width || LAYOUT.gridColumnWidth, 0);
       // With per-SNS badges each column carries its own app link,
       // so the cell itself gets no URL: a link nested inside a
       // link made iOS paint a pale blue background behind each
@@ -666,11 +680,22 @@ function buildMedium(data, now, label) {
         badgeRow.addSpacer();
         stack.addSpacer(LAYOUT.badgeCellSpacer);
       } else {
-        addText(stack, cell.text, FONT.cellValue, "#64d2ff", "medium");
+        if (cell.sideText) {
+          // Sleep time and previous-day steps side by side on
+          // one line (owner's request 2026-12-20), date under.
+          const line = stack.addStack();
+          line.layoutHorizontally();
+          line.centerAlignContent();
+          addText(line, cell.text, FONT.sleepValue, "#64d2ff", "medium");
+          line.addSpacer(LAYOUT.sleepStepsGap);
+          addText(line, cell.sideText, FONT.stepsValue, "#64d2ff", "medium");
+        } else {
+          addText(stack, cell.text, FONT.cellValue, "#64d2ff", "medium");
+        }
         if (cell.subtext) {
-          // Small wake date at the cell's bottom right, under
-          // the sleep number; the flexible spacer before the
-          // app row absorbs its height (see gridRowGap).
+          // Small date at the cell's bottom right, under the
+          // sleep line; the flexible spacer before the app row
+          // absorbs its height (see gridRowGap).
           const subRow = stack.addStack();
           subRow.layoutHorizontally();
           subRow.addSpacer();
@@ -773,7 +798,7 @@ if (typeof module !== "undefined" && module.exports) {
     APP_LINKS, FONT, LAYOUT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
     smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, formatSignedPercent, formatSignedCount,
-    formatSleep, sleepDateLabel, formatSteps, sleepStepsSubtext, isValidPayload, parseCachedPayload, generatedAtLabel,
+    formatSleep, sleepDateLabel, formatSteps, sleepStepsDateText, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
     addText, addBadge, headerLine, buildMedium, buildSmall,
     cachePath, readCache, writeCache, readToken, loadDisplayData,
