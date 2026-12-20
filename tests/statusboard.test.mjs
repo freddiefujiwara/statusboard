@@ -431,6 +431,35 @@ test("eventLines falls through to tomorrow with a 明日 prefix", () => {
   ]);
 });
 
+test("eventLines draws future days from upcoming, with dates", () => {
+  const now = new Date("2030-01-01T09:00:00+09:00");
+  const events = {
+    today: [],
+    tomorrow: [],
+    upcoming: [
+      { start: "2030-01-01T07:00:00+09:00", title: "過去の予定" },
+      { start: "2030-01-20T09:00:00+09:00", title: "未来の予定" },
+      { start: "2030-01-01T10:00:00+09:00", title: "会議" },
+      { start: "2030-01-02T09:30:00+09:00", title: "講座" },
+      { start: "2030-01-05T11:00:00+09:00", title: "来週の予定" },
+    ],
+  };
+  assert.deepEqual(eventLines(events, now), [
+    "10:00 会議", "明日 9:30 講座", "1/5 11:00 来週の予定", "1/20 9:00 未来の予定",
+  ]);
+  // upcoming present but empty: no lines, even if today/tomorrow
+  // (stale compatibility fields) still carry something past.
+  assert.deepEqual(
+    eventLines({ today: [{ start: "2030-01-01T15:00:00+09:00", title: "作業" }], tomorrow: [], upcoming: [] }, now),
+    []
+  );
+  // upcoming alone (no today/tomorrow arrays) is valid.
+  assert.deepEqual(
+    eventLines({ upcoming: [{ start: "2030-01-03T10:00:00+09:00", title: "予定" }] }, now),
+    ["1/3 10:00 予定"]
+  );
+});
+
 test("eventLines shows nothing when nothing is upcoming, — when null", () => {
   const now = new Date("2030-01-01T20:00:00+09:00");
   // No upcoming events: no line at all (owner's request

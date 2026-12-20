@@ -5,10 +5,12 @@
 // Layout A (information first):
 //   Medium left top    = date / weather icon / min-max temp / rain
 //     chance, tapping through to the Yahoo! Weather app.
-//   Medium left bottom = upcoming events (today + tomorrow,
-//     starting at or after now, nearest first, eight lines, no
-//     heading so one more line fits), tapping through to
-//     Google Calendar. Shown only when there is an upcoming
+//   Medium left bottom = upcoming events (starting at or after
+//     now, through the next 30 days, nearest first, eight lines
+//     as before, no heading so one more line fits), tapping
+//     through to
+//     Google Calendar. Tomorrow reads 明日, later days carry
+//     their date. Shown only when there is an upcoming
 //     event: with none, no line at all (owner's request
 //     2026-12-20, replacing the old 予定なし line).
 //   Medium right top = 2x2 grid, each cell taps through to its app:
@@ -295,21 +297,30 @@ function weatherLine(data) {
   return `${icon} ${min}/${max} ${precip}`;
 }
 
-// The event lines shown at the bottom left: today's and tomorrow's
-// events starting at or after `now`, nearest first, at most
-// `limit` lines. Tomorrow's events are prefixed with 明日 so the
-// day is clear; today's are just "H:MM title". A null section
+// The event lines shown at the bottom left: events starting at
+// or after `now`, nearest first, at most `limit` lines (the
+// count is unchanged; only the range widened). The source is
+// `events.upcoming` (now through the next 30 days) so future
+// plans fill the lines even when today and tomorrow are empty
+// (owner's request 2026-12-20); until calendar-gas serves it
+// (`upcoming` null/absent), today + tomorrow are used as
+// before. Today's events are just "H:MM title", tomorrow's are
+// prefixed with 明日, and later days carry their date ("1/5
+// 10:00 title") so the day is clear. A null section
 // (fetch/source failure) reads "—"; an empty-but-valid section
 // reads as no lines at all (owner's request 2026-12-20: show
 // events only when there are any). `events` is { today:
-// [{start, title}], tomorrow:
-// [...] } with ISO start times (the statusboard-gas shape).
+// [{start, title}], tomorrow: [...], upcoming: [...] | null }
+// with ISO start times (the statusboard-gas shape).
 function eventLines(events, now, limit = LAYOUT.eventLimit) {
-  if (!events || (!Array.isArray(events.today) && !Array.isArray(events.tomorrow))) {
+  if (!events || (!Array.isArray(events.today) && !Array.isArray(events.tomorrow)
+      && !Array.isArray(events.upcoming))) {
     return ["—"];
   }
-  const all = []
-    .concat(events.today || [], events.tomorrow || [])
+  const source = Array.isArray(events.upcoming)
+    ? events.upcoming
+    : [].concat(events.today || [], events.tomorrow || []);
+  const all = source
     .map((ev) => ({ start: new Date(ev && ev.start), title: (ev && ev.title) || "" }))
     .filter((ev) => !isNaN(ev.start) && ev.start >= now)
     .sort((a, b) => a.start - b.start)
@@ -317,14 +328,16 @@ function eventLines(events, now, limit = LAYOUT.eventLimit) {
   if (all.length === 0) return [];
   // Format in Asia/Tokyo (UTC+9, no DST) regardless of device zone.
   const jst = (d) => new Date(d.getTime() + 9 * 60 * 60 * 1000);
-  const dayKey = (d) => {
+  const dayNumber = (d) => {
     const t = jst(d);
-    return `${t.getUTCFullYear()}-${t.getUTCMonth()}-${t.getUTCDate()}`;
+    return Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()) / 86400000;
   };
+  const todayNumber = dayNumber(now);
   return all.map((ev) => {
     const t = jst(ev.start);
     const time = `${t.getUTCHours()}:${String(t.getUTCMinutes()).padStart(2, "0")}`;
-    const prefix = dayKey(ev.start) === dayKey(now) ? "" : "明日 ";
+    const diff = dayNumber(ev.start) - todayNumber;
+    const prefix = diff === 0 ? "" : diff === 1 ? "明日 " : `${t.getUTCMonth() + 1}/${t.getUTCDate()} `;
     return `${prefix}${time} ${ev.title}`;
   });
 }
