@@ -15,7 +15,7 @@ const {
   APP_LINKS, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
   headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
   smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, FONT, LAYOUT, formatSignedPercent, formatSignedCount,
-  formatSleep, sleepDateLabel, formatSteps, sleepStepsSubtext, isValidPayload, parseCachedPayload, generatedAtLabel,
+  formatSleep, sleepDateLabel, formatSteps, sleepStepsDateText, isValidPayload, parseCachedPayload, generatedAtLabel,
   resolveDisplayData, apiUrl, nextRefreshDate,
   addText, addBadge, headerLine, buildMedium, buildSmall,
   cachePath, readCache, writeCache, readToken, loadDisplayData,
@@ -94,8 +94,11 @@ test("rightTopCells builds a 2x2 grid of bare numbers with per-cell tap targets"
       { text: "", url: "https://freddiefujiwara.com/reader", badge: { text: "5", muted: false }, snsBadges: null },
     ],
     [
-      { text: "-3", url: "https://freddiefujiwara.com/social" },
-      { text: "6:00", subtext: "1/1 · 12,345歩", url: "x-apple-health://" },
+      { text: "-3", width: LAYOUT.followerCellWidth, url: "https://freddiefujiwara.com/social" },
+      {
+        text: "6:00", sideText: "12,345歩", subtext: "1/1",
+        width: LAYOUT.sleepCellWidth, url: "x-apple-health://",
+      },
     ],
   ]);
   assert.equal(HEALTH_URL, "x-apple-health://");
@@ -115,40 +118,49 @@ test("rightTopCells reads — for null sections, numbers only", () => {
 test("sleep cell carries its wake date, only with a usable value and date", () => {
   const sleepCell = (health) => rightTopCells({ health })[1][1];
   assert.deepEqual(sleepCell({ sleepMinutes: 361, sleepAsOf: "2030-12-18" }),
-    { text: "6:01", subtext: "12/18", url: "x-apple-health://" });
+    {
+      text: "6:01", sideText: null, subtext: "12/18",
+      width: LAYOUT.sleepCellWidth, url: "x-apple-health://",
+    });
   // Unknown or malformed date: number alone, no subtext.
   assert.equal(sleepCell({ sleepMinutes: 361 }).subtext, null);
   assert.equal(sleepCell({ sleepMinutes: 361, sleepAsOf: "junk" }).subtext, null);
   // No usable value: a bare — never gets a date.
   assert.deepEqual(sleepCell({ sleepMinutes: null, sleepAsOf: "2030-12-18" }),
-    { text: "—", subtext: null, url: "x-apple-health://" });
+    {
+      text: "—", sideText: null, subtext: null,
+      width: LAYOUT.sleepCellWidth, url: "x-apple-health://",
+    });
   assert.equal(sleepCell(null).subtext, null);
 });
 
-test("sleep cell subtext carries previous-day steps with its date", () => {
+test("sleep cell carries previous-day steps beside the sleep time", () => {
   const sleepCell = (health) => rightTopCells({ health })[1][1];
-  // Same date (usual morning case): one date leads both values.
-  assert.equal(sleepCell({
+  const same = sleepCell({
     sleepMinutes: 459, sleepAsOf: "2030-12-19",
     stepsPreviousDay: 12345, stepsAsOf: "2030-12-19",
-  }).subtext, "12/19 · 12,345歩");
-  // Different dates: both dates shown, neither value misdated.
+  });
+  assert.equal(same.text, "7:39");
+  assert.equal(same.sideText, "12,345歩");
+  assert.equal(same.subtext, "12/19");
   assert.equal(sleepCell({
     sleepMinutes: 459, sleepAsOf: "2030-12-19",
     stepsPreviousDay: 12345, stepsAsOf: "2030-12-18",
-  }).subtext, "12/19 · 12/18 12,345歩");
-  // Steps alone (no usable sleep): date + steps, or steps only.
-  assert.equal(sleepCell({
+  }).subtext, "睡眠12/19 · 歩数12/18");
+  const stepsOnly = sleepCell({
     sleepMinutes: null, stepsPreviousDay: 8000, stepsAsOf: "2030-12-19",
-  }).subtext, "12/19 8,000歩");
+  });
+  assert.equal(stepsOnly.sideText, "8,000歩");
+  assert.equal(stepsOnly.subtext, "12/19");
   assert.equal(sleepCell({
     sleepMinutes: null, stepsPreviousDay: 8000, stepsAsOf: "junk",
-  }).subtext, "8,000歩");
-  // Sleep date alone when steps are missing.
-  assert.equal(sleepCell({
+  }).subtext, null);
+  const sleepOnly = sleepCell({
     sleepMinutes: 459, sleepAsOf: "2030-12-19", stepsPreviousDay: null,
-  }).subtext, "12/19");
-  assert.equal(sleepStepsSubtext(null), null);
+  });
+  assert.equal(sleepOnly.sideText, null);
+  assert.equal(sleepOnly.subtext, "12/19");
+  assert.equal(sleepStepsDateText(null), null);
   assert.equal(formatSteps(0), "0歩");
   assert.equal(formatSteps(999), "999歩");
   assert.equal(formatSteps(100000), "100,000歩");
@@ -220,21 +232,24 @@ test("snsUnreadBadges splits X / Instagram / Threads, null without split", () =>
   assert.equal(cells[0][1].snsBadges.length, 3);
 });
 
-test("right-top numbers are maximal and events show up to six lines", () => {
+test("right-top numbers are maximal and events show up to eight lines", () => {
   assert.equal(FONT.cellValue, 40);
+  assert.equal(FONT.sleepValue, 27);
+  assert.equal(FONT.stepsValue, 14);
+  assert.equal(FONT.eventLine, 11);
   assert.equal(FONT.cellSubtext, 11);
   assert.equal(FONT.appIcon, 44);
   assert.equal(BADGE.size, 34);
   const now = new Date("2030-01-01T09:00:00+09:00");
   const events = {
-    today: [10, 11, 12, 13, 14, 15, 16].map((h) => ({
+    today: [10, 11, 12, 13, 14, 15, 16, 17, 18].map((h) => ({
       start: `2030-01-01T${h}:00:00+09:00`, title: `予定${h}`,
     })),
     tomorrow: [],
   };
   assert.deepEqual(eventLines(events, now), [
     "10:00 予定10", "11:00 予定11", "12:00 予定12", "13:00 予定13",
-    "14:00 予定14", "15:00 予定15",
+    "14:00 予定14", "15:00 予定15", "16:00 予定16", "17:00 予定17",
   ]);
 });
 
@@ -266,6 +281,10 @@ test("layout constants keep padding and size budgets", () => {
     pad.left + pad.right + LAYOUT.leftColumnWidth + LAYOUT.columnSpacer +
     2 * LAYOUT.gridColumnWidth + LAYOUT.gridColumnGap;
   assert.ok(width <= ref.width, `width budget ${width} > ${ref.width}`);
+  assert.equal(
+    LAYOUT.followerCellWidth + LAYOUT.gridColumnGap + LAYOUT.sleepCellWidth,
+    2 * LAYOUT.gridColumnWidth + LAYOUT.gridColumnGap
+  );
   assert.ok(ref.width <= 364, `reference width ${ref.width} > 364`);
 
   // Height, estimating line height as 1.15x the font size.
@@ -304,17 +323,23 @@ test("layout constants keep padding and size budgets", () => {
   const cellTextWidth = 6 * 0.55 * FONT.cellValue * LAYOUT.textMinimumScaleFactor;
   assert.ok(cellTextWidth <= LAYOUT.gridColumnWidth,
     `cell text ${cellTextWidth} > ${LAYOUT.gridColumnWidth}`);
-  // The sleep/steps subtext fits its cell too: the usual
-  // "12/19 · 12,345歩" (15 chars) at full size, and the longest
-  // different-dates form "12/19 · 12/18 12,345歩" (21 chars)
-  // once minimumScaleFactor shrinking is allowed.
-  const subtextWidth = 15 * 0.55 * FONT.cellSubtext;
-  assert.ok(subtextWidth <= LAYOUT.gridColumnWidth,
-    `sleep/steps subtext ${subtextWidth} > ${LAYOUT.gridColumnWidth}`);
-  const longestSubtextWidth =
-    21 * 0.55 * FONT.cellSubtext * LAYOUT.textMinimumScaleFactor;
-  assert.ok(longestSubtextWidth <= LAYOUT.gridColumnWidth,
-    `longest subtext ${longestSubtextWidth} > ${LAYOUT.gridColumnWidth}`);
+  const sleepStepsWidth =
+    4 * 0.55 * FONT.sleepValue + LAYOUT.sleepStepsGap +
+    7 * 0.55 * FONT.stepsValue;
+  assert.ok(sleepStepsWidth <= LAYOUT.sleepCellWidth,
+    `sleep+steps ${sleepStepsWidth} > ${LAYOUT.sleepCellWidth}`);
+  const longestSleepStepsWidth =
+    (5 * 0.55 * FONT.sleepValue + LAYOUT.sleepStepsGap +
+      8 * 0.55 * FONT.stepsValue) * LAYOUT.textMinimumScaleFactor;
+  assert.ok(longestSleepStepsWidth <= LAYOUT.sleepCellWidth,
+    `longest sleep+steps ${longestSleepStepsWidth} > ${LAYOUT.sleepCellWidth}`);
+  const dateWidth = 15 * 0.55 * FONT.cellSubtext;
+  assert.ok(dateWidth <= LAYOUT.sleepCellWidth,
+    `sleep/steps date ${dateWidth} > ${LAYOUT.sleepCellWidth}`);
+  const followerWidth =
+    4 * 0.55 * FONT.cellValue * LAYOUT.textMinimumScaleFactor;
+  assert.ok(followerWidth <= LAYOUT.followerCellWidth,
+    `followers ${followerWidth} > ${LAYOUT.followerCellWidth}`);
 });
 
 test("smallLine shows asset delta and the SNS unread total", () => {
@@ -566,13 +591,13 @@ function collectTexts(stack, out = []) {
   return out;
 }
 
-test("buildMedium draws weather, six events, bare numbers, badge and app row", () => {
+test("buildMedium draws weather, eight events, bare numbers, badge and app row", () => {
   installDrawingMocks();
   const now = new Date("2030-01-01T09:00:00+09:00");
   const data = {
     ...DUMMY,
     events: {
-      today: [10, 11, 12, 13, 14, 15, 16].map((h) => ({
+      today: [10, 11, 12, 13, 14, 15, 16, 17, 18].map((h) => ({
         start: `2030-01-01T${h}:00:00+09:00`, title: `予定${h}`,
       })),
       tomorrow: [],
@@ -582,11 +607,11 @@ test("buildMedium draws weather, six events, bare numbers, badge and app row", (
   const texts = collectTexts(widget);
   assert.ok(texts.includes("☁️ 5°/12° 20%"));
   assert.ok(!texts.includes("予定"), "no events heading");
-  for (const h of [10, 11, 12, 13, 14, 15]) {
+  for (const h of [10, 11, 12, 13, 14, 15, 16, 17]) {
     assert.ok(texts.some((t) => t.includes(`予定${h}`)), `event ${h} shown`);
   }
-  assert.ok(!texts.some((t) => t.includes("予定16")), "seventh event dropped");
-  for (const expected of ["-0.2%", "-3", "6:00", "1/1 · 12,345歩", "5", "✦", "●", "✳"]) {
+  assert.ok(!texts.some((t) => t.includes("予定18")), "ninth event dropped");
+  for (const expected of ["-0.2%", "-3", "6:00", "12,345歩", "1/1", "5", "✦", "●", "✳"]) {
     assert.ok(texts.includes(expected), `${expected} shown`);
   }
   // No clock mark: the counts are reader unread, not trailing
@@ -604,7 +629,9 @@ test("buildMedium draws weather, six events, bare numbers, badge and app row", (
     for (const child of stack.children) collectWidths(child);
   };
   collectWidths(widget);
-  assert.equal(widths.filter((w) => w === LAYOUT.gridColumnWidth).length, 4);
+  assert.equal(widths.filter((w) => w === LAYOUT.gridColumnWidth).length, 2);
+  assert.equal(widths.filter((w) => w === LAYOUT.followerCellWidth).length, 1);
+  assert.equal(widths.filter((w) => w === LAYOUT.sleepCellWidth).length, 1);
   // Without the per-SNS split, the fallback badge cell keeps its
   // /reader tap target.
   const fallbackUrls = [];
@@ -627,7 +654,7 @@ test("buildMedium shows no event line at all when there are no events", () => {
   const data = { ...DUMMY, events: { today: [], tomorrow: [] } };
   const texts = collectTexts(buildMedium(data, now, ""));
   assert.ok(!texts.includes("予定なし"), "no 予定なし placeholder");
-  assert.ok(texts.includes("1/1 · 12,345歩"), "previous-day steps shown");
+  assert.ok(texts.includes("12,345歩"), "previous-day steps shown");
 });
 
 test("buildMedium with empty data and a cache label still draws", () => {
@@ -690,7 +717,7 @@ test("buildMedium draws per-SNS icon badges when the split exists", () => {
     for (const child of stack.children) collectCellUrls(child);
   };
   collectCellUrls(widget);
-  assert.equal(cellUrls.length, 4);
+  assert.equal(cellUrls.length, 2);
   assert.ok(!cellUrls.includes("https://freddiefujiwara.com/reader"),
     "SNS cell has no /reader link behind the SNS columns");
   for (const col of snsCols) {

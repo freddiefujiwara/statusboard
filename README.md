@@ -4,7 +4,7 @@ StatusBoard is a home-screen widget for the
 [Scriptable](https://scriptable.app/) app on iPhone. The medium widget
 shows the date and weather (icon, min/max temperature, rain chance)
 at the top left, tapping through to the Yahoo! Weather app, and
-upcoming events (today and tomorrow, nearest first, up to six, with
+upcoming events (today and tomorrow, nearest first, up to eight, with
 no heading, and no line at all when there are none) at the bottom
 left, tapping through to Google Calendar.
 At the top right, a 2x2 grid shows the asset delta
@@ -17,16 +17,21 @@ to the single `reader.snsUnread` total badge until reader-gas
 serves the split), follower
 delta (`social.followersDelta`), and sleep
 (`health.sleepMinutes`, shown as hours:minutes like the Health
-app, with its wake date `health.sleepAsOf` and the previous
-day's step count `health.stepsPreviousDay` / `health.stepsAsOf`
-in small type under it, e.g. "12/19 · 12,345歩", so neither is
-compared against the wrong day), each cell
+app, with the previous day's step count
+`health.stepsPreviousDay` beside it on the same line, e.g.
+"7:39 12,345歩", and the date in small type under them —
+`health.sleepAsOf` / `health.stepsAsOf`, shown once when they
+match and labelled ("睡眠12/19 · 歩数12/18") when they differ,
+so neither is compared against the wrong day), each cell
 tapping through to the matching app (/asset, /social, and the Health
 app; each per-SNS unread badge opens its own app — X via
 `twitter://timeline`, Instagram via `instagram://`, Threads via
 `barcelona://mainfeed`, none of them officially documented —
-and the fallback total badge opens /reader). There are no icons or labels: the numbers alone,
-at 40pt, fill each cell so the right side has no gaps. The weather line shows the rain chance as a bare
+and the fallback total badge opens /reader). There are no icons or labels: the numbers alone fill each
+cell so the right side has no gaps (40pt, except sleep at 27pt
+with the step count at 14pt beside it; the bottom grid row
+trades width between the follower cell and the sleep cell so
+the row total is unchanged). The weather line shows the rain chance as a bare
 percentage. The bottom right is an icon row (✦ Gemini, ● Dot,
 ✳ Claude duet) where each item opens its app (Gemini opens via
 googlegemini://; it did not open anything earlier only because the
