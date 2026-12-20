@@ -10,23 +10,25 @@
 //     heading so one more line fits), tapping through to
 //     Google Calendar.
 //   Medium right top = 2x2 grid, each cell taps through to its app:
-//     asset delta -> /asset       reactions -> each SNS app
+//     asset delta -> /asset       SNS unread -> each SNS app
 //     followers delta -> /social  sleep           -> Health app
-//     (the reactions fallback total badge taps through to /reader)
+//     (the SNS unread fallback total badge taps through to /reader)
 //     No icons or labels at all (owner's choice 2026-12-19):
 //     the numbers alone, as large as the cells allow. Sleep is
 //     the one exception: it reads as hours:minutes ("6:01", to
 //     compare directly with the Health app) with its wake date
 //     ("12/18") in small type under it, because without the
 //     date it was compared against the wrong day (2026-12-19). The
-//     reactions cell shows per-SNS icon + count badges
-//     (X / Instagram / Threads, owner's request 2026-12-19:
-//     the single batch total was not realtime enough to mean
-//     much): red when positive, grey "0" at zero, grey "—"
-//     when unknown. Until social-gas serves the split, it
-//     falls back to the single total badge. Unread
-//     SNS notifications (reader.snsUnread) are no longer badged
-//     here; the small widget still appends them.
+//     SNS cell shows per-SNS icon + unread count badges
+//     (X / Instagram / Threads): the unread counts the owner
+//     sees in /reader (reader.snsUnreadBySns, the five 個人
+//     notification feeds split by service), red when positive,
+//     grey "0" at zero, grey "—" when unknown. Until reader-gas
+//     serves the split, it falls back to the single total badge
+//     (reader.snsUnread). This replaced the trailing-24h
+//     reaction badges (and their clock mark) on 2026-12-20:
+//     the owner chose the reader's unread counts, which know
+//     read from unread, over reaction counts, which do not.
 //   Medium right bottom = Gemini / Dot / Claude duet icons only
 //     (no names); each icon opens its app (see APP_LINKS).
 //   Small = date / weather / one numbers line.
@@ -149,18 +151,14 @@ const LAYOUT = {
   gridRowGap: 3,
   badgeCellSpacer: 3,
   badgeExtraCharWidth: 7,
-  // Clock mark inside the reaction badges: the counts are the
-  // trailing 24h, not unread (owner approved the mark alone,
-  // with no "24時間の反応" wording, 2026-12-20). The SNS badge
-  // shrank a little (19 -> 18, font 13 -> 12) so the widest
-  // badge ("◷99+") still fits its fixed 30pt column.
-  badgeClockWidth: 12,
-  badgeClockFont: 11,
-  snsBadgeSize: 18,
-  snsBadgeFont: 12,
-  snsBadgeExtraCharWidth: 2,
-  snsBadgeClockWidth: 7,
-  snsBadgeClockFont: 9,
+  // Per-SNS unread badges. The clock mark the trailing-24h
+  // reaction badges carried is gone (2026-12-20: the counts are
+  // reader unread now), so the badge is back to its pre-clock
+  // size (19, font 13); the widest badge ("99+") still fits its
+  // fixed 30pt column.
+  snsBadgeSize: 19,
+  snsBadgeFont: 13,
+  snsBadgeExtraCharWidth: 3,
   snsColumnWidth: 30,
   snsColumnGap: 2,
   headerWeatherGap: 4,
@@ -281,53 +279,41 @@ function eventLines(events, now, limit = LAYOUT.eventLimit) {
   });
 }
 
-// The reactions cell: social.reactions, or "反応 —" when that is
-// missing. The reader's overall unread count is no longer shown
-// (owner's choice 2026-12-18: only SNS notifications matter, and
-// those go on the badge below). The cell taps through to /reader.
-function reactionText(data) {
-  const social = section(data, "social");
-  if (social && isNum(social.reactions)) {
-    return `反応 ${Math.round(social.reactions)}`;
-  }
-  return "反応 —";
-}
-
-// The red badge on the reactions cell: unread SNS notifications
-// from reader.snsUnread (the sum of the reader's five 個人 feeds
-// X freddie通知 / X anemone通知 / Instagramコメント / Instagram DM /
-// Threads返信, checked against the synced read state). Returns the
-// badge text, or null to hide the badge (0, missing, or unknown).
-// Counts above 99 read "99+" so the circle stays small.
-function snsBadgeText(data) {
+// The SNS unread cell text for the small widget: reader.snsUnread
+// (the unread SNS notifications in /reader's five 個人 feeds),
+// or "SNS —" when that is missing. The reader's overall unread
+// count is not shown (owner's choice 2026-12-18: only the SNS
+// notifications matter here).
+function snsUnreadText(data) {
   const reader = section(data, "reader");
-  const count = reader && isNum(reader.snsUnread) ? Math.round(reader.snsUnread) : 0;
-  if (count <= 0) return null;
-  return count > 99 ? "99+" : String(count);
+  if (reader && isNum(reader.snsUnread)) {
+    return `SNS ${Math.round(reader.snsUnread)}`;
+  }
+  return "SNS —";
 }
 
-// The badge on the reactions cell: the reaction count itself.
+// The badge on the SNS cell: the total unread SNS count itself.
 // Red when positive; grey "0" at zero and grey "—" when the
 // count is unknown, so the cell never looks empty by accident.
-// Counts above 99 read "99+" so the circle stays small. The
-// clock mark (clock: true) says the count is the trailing
-// 24h, not unread; the fallback total badge carries it too,
-// since it is the same trailing-24h count.
-function reactionBadge(data) {
-  const social = section(data, "social");
-  if (!social || !isNum(social.reactions)) return { text: "—", muted: true, clock: true };
-  const count = Math.round(social.reactions);
-  if (count <= 0) return { text: "0", muted: true, clock: true };
-  return { text: count > 99 ? "99+" : String(count), muted: false, clock: true };
+// Counts above 99 read "99+" so the circle stays small. This is
+// the fallback until reader-gas serves the per-SNS split.
+function snsUnreadBadge(data) {
+  const reader = section(data, "reader");
+  if (!reader || !isNum(reader.snsUnread)) return { text: "—", muted: true };
+  const count = Math.round(reader.snsUnread);
+  if (count <= 0) return { text: "0", muted: true };
+  return { text: count > 99 ? "99+" : String(count), muted: false };
 }
 
-// Per-SNS reaction badges: X / Instagram / Threads icon + count.
+// Per-SNS unread badges: X / Instagram / Threads icon + count.
 // Icons are plain glyphs (𝕏 / ◎ / @) so they render reliably in
 // Scriptable without image assets. Counts come from
-// social.reactionsBySns (social-gas split: X like/retweet/reply/
-// quote, Instagram comments, Threads replies — trailing 24h).
-// Returns null when the split is absent (older social-gas), so
-// the cell can fall back to the single total badge.
+// reader.snsUnreadBySns (reader-gas split of the five 個人
+// feeds: X freddie/anemone notifications, Instagram comments
+// and DM, Threads replies — unread in /reader, checked against
+// the synced read state). Returns null when the split is absent
+// (older reader-gas), so the cell can fall back to the single
+// total badge.
 // Each column taps through to its own app (owner's request
 // 2026-12-19). URL schemes checked on the web 2026-12-19; none
 // is officially documented, so any may stop working after an
@@ -337,26 +323,25 @@ function reactionBadge(data) {
 // - Instagram: instagram:// is reported to open the app.
 // - Threads: barcelona://mainfeed is the al:ios:url Threads'
 //   own site publishes in its page metadata.
-const SNS_REACTION_ICONS = [
+const SNS_UNREAD_ICONS = [
   { key: "x", icon: "𝕏", color: "#f5f5f7", url: "twitter://timeline" },
   { key: "instagram", icon: "◎", color: "#ff375f", url: "instagram://" },
   { key: "threads", icon: "@", color: "#f5f5f7", url: "barcelona://mainfeed" },
 ];
-function snsReactionBadges(data) {
-  const social = section(data, "social");
-  const split = social && social.reactionsBySns;
+function snsUnreadBadges(data) {
+  const reader = section(data, "reader");
+  const split = reader && reader.snsUnreadBySns;
   if (!split || typeof split !== "object") return null;
-  return SNS_REACTION_ICONS.map((sns) => {
+  return SNS_UNREAD_ICONS.map((sns) => {
     const value = split[sns.key];
     if (!isNum(value)) {
-      return { key: sns.key, icon: sns.icon, color: sns.color, url: sns.url, text: "—", muted: true, clock: true };
+      return { key: sns.key, icon: sns.icon, color: sns.color, url: sns.url, text: "—", muted: true };
     }
     const count = Math.round(value);
     return {
       key: sns.key, icon: sns.icon, color: sns.color, url: sns.url,
       text: count <= 0 ? "0" : count > 99 ? "99+" : String(count),
       muted: count <= 0,
-      clock: true,
     };
   });
 }
@@ -367,7 +352,7 @@ function snsReactionBadges(data) {
 // followers and sleep are the bare number, with no icon or
 // text label; the sleep cell also carries `subtext`, its wake
 // date as "12/18" (null when the date or the value is unknown,
-// so a bare "—" never gets a date). The reactions cell has no
+// so a bare "—" never gets a date). The SNS unread cell has no
 // label or value line:
 // its count is the `badge` ({ text, muted }), centred in the
 // cell and sized to match the numbers around it.
@@ -384,8 +369,8 @@ function rightTopCells(data) {
       {
         text: "",
         url: "https://freddiefujiwara.com/reader",
-        badge: reactionBadge(data),
-        snsBadges: snsReactionBadges(data),
+        badge: snsUnreadBadge(data),
+        snsBadges: snsUnreadBadges(data),
       },
     ],
     [
@@ -404,14 +389,11 @@ function rightTopCells(data) {
   ];
 }
 
-// The single numbers line shown in the small widget. The small
-// widget has no room for a badge, so unread SNS notifications are
-// appended as "SNS N" only when there are any.
+// The single numbers line shown in the small widget: asset delta
+// and the total unread SNS count (no room for per-SNS badges).
 function smallLine(data) {
   const asset = section(data, "asset");
-  const badge = snsBadgeText(data);
-  const line = `${formatSignedPercent(asset && asset.deltaPercent)} ・ ${reactionText(data)}`;
-  return badge ? `${line} ・ SNS ${badge}` : line;
+  return `${formatSignedPercent(asset && asset.deltaPercent)} ・ ${snsUnreadText(data)}`;
 }
 
 // A payload counts as usable only when the aggregate API said so.
@@ -465,11 +447,9 @@ function resolveDisplayData(fetched, cached) {
 }
 
 // Refresh hopes hourly, around the clock (owner's request
-// 2026-12-19 for more realtime reaction badges; was
+// 2026-12-19 for more realtime badges; was
 // 06:00 / 12:30 / 20:30, then hourly 06:00-23:00).
-// Reactions are collected every 30 minutes in social-gas,
-// so an hourly hope bounds the display delay at ~1h +
-// collection. The night gap was dropped on 2026-12-20:
+// The night gap was dropped on 2026-12-20:
 // with no hope between 23:00 and 06:00 the badges stayed
 // frozen at the previous evening's values all night, even
 // though collection kept running. iOS decides the actual
@@ -518,11 +498,8 @@ const BADGE = {
 };
 
 // Draw the badge into `parent` (a horizontal stack). A wider pill
-// for two or more characters so "12" and "99+" still fit. A
-// badge with clock: true also carries a small ◷ before the
-// number (trailing-24h counts), widening the pill by the clock
-// allowance so the number is not squeezed.
-function addBadge(parent, badgeInfo, size, font, extraCharWidth, clockWidth, clockFont) {
+// for two or more characters so "12" and "99+" still fit.
+function addBadge(parent, badgeInfo, size, font, extraCharWidth) {
   const text = typeof badgeInfo === "string" ? badgeInfo : badgeInfo.text;
   const badgeSize = size || BADGE.size;
   const badge = parent.addStack();
@@ -530,19 +507,10 @@ function addBadge(parent, badgeInfo, size, font, extraCharWidth, clockWidth, clo
     badgeInfo && badgeInfo.muted ? BADGE.mutedColor : BADGE.color
   );
   badge.cornerRadius = badgeSize / 2;
-  const clock = badgeInfo.clock === true;
-  const width = (text.length <= 1 ? badgeSize
-    : badgeSize + (text.length - 1) * (extraCharWidth || LAYOUT.badgeExtraCharWidth))
-    + (clock ? (clockWidth || LAYOUT.badgeClockWidth) : 0);
+  const width = text.length <= 1 ? badgeSize
+    : badgeSize + (text.length - 1) * (extraCharWidth || LAYOUT.badgeExtraCharWidth);
   badge.size = new Size(width, badgeSize);
   badge.centerAlignContent();
-  if (clock) {
-    const c = badge.addText("◷");
-    c.font = Font.boldSystemFont(clockFont || LAYOUT.badgeClockFont);
-    c.textColor = new Color(BADGE.textColor);
-    c.lineLimit = 1;
-    c.minimumScaleFactor = 0.6;
-  }
   const t = badge.addText(text);
   t.font = Font.boldSystemFont(font || BADGE.font);
   t.textColor = new Color(BADGE.textColor);
@@ -645,8 +613,7 @@ function buildMedium(data, now, label) {
           addBadge(
             badgeRow, sns,
             LAYOUT.snsBadgeSize, LAYOUT.snsBadgeFont,
-            LAYOUT.snsBadgeExtraCharWidth,
-            LAYOUT.snsBadgeClockWidth, LAYOUT.snsBadgeClockFont
+            LAYOUT.snsBadgeExtraCharWidth
           );
         });
       } else if (cell.badge) {
@@ -767,7 +734,7 @@ if (typeof module !== "undefined" && module.exports) {
     API_URL, KEYCHAIN_KEY, CACHE_FILE, EMPTY_DATA,
     APP_LINKS, FONT, LAYOUT, WEATHER_URL, CALENDAR_URL, HEALTH_URL,
     headerText, weatherLine, eventLines, rightTopCells, appIconLabel,
-    smallLine, reactionText, snsBadgeText, reactionBadge, snsReactionBadges, SNS_REACTION_ICONS, BADGE, formatSignedPercent, formatSignedCount,
+    smallLine, snsUnreadText, snsUnreadBadge, snsUnreadBadges, SNS_UNREAD_ICONS, BADGE, formatSignedPercent, formatSignedCount,
     formatSleep, sleepDateLabel, isValidPayload, parseCachedPayload, generatedAtLabel,
     resolveDisplayData, apiUrl, nextRefreshDate, REFRESH_SLOTS_JST,
     addText, addBadge, headerLine, buildMedium, buildSmall,

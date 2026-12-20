@@ -7,17 +7,19 @@ at the top left, tapping through to the Yahoo! Weather app, and
 upcoming events (today and tomorrow, nearest first, up to six, with
 no heading) at the bottom left, tapping through to Google Calendar.
 At the top right, a 2x2 grid shows the asset delta
-(`asset.deltaPercent`), per-SNS reactions
-(`social.reactionsBySns`: 𝕏 / ◎ Instagram / @ Threads icon +
+(`asset.deltaPercent`), per-SNS unread counts
+(`reader.snsUnreadBySns`: 𝕏 / ◎ Instagram / @ Threads icon +
 count badge each, red when positive, grey "0" at zero, grey
-"—" when unknown; falls back to the single `social.reactions`
-total badge until social-gas serves the split), follower
+"—" when unknown; these are the unread counts in /reader's
+five 個人 notification feeds, split by service, and fall back
+to the single `reader.snsUnread` total badge until reader-gas
+serves the split), follower
 delta (`social.followersDelta`), and sleep
 (`health.sleepMinutes`, shown as hours:minutes like the Health
 app, with its wake date `health.sleepAsOf` in small type under
 it so it is not compared against the wrong day), each cell
 tapping through to the matching app (/asset, /social, and the Health
-app; each per-SNS reaction badge opens its own app — X via
+app; each per-SNS unread badge opens its own app — X via
 `twitter://timeline`, Instagram via `instagram://`, Threads via
 `barcelona://mainfeed`, none of them officially documented —
 and the fallback total badge opens /reader). There are no icons or labels: the numbers alone,
