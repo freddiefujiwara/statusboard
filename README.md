@@ -4,8 +4,11 @@ StatusBoard is a home-screen widget for the
 [Scriptable](https://scriptable.app/) app on iPhone. The medium widget
 shows the date and weather (icon, min/max temperature, rain chance)
 at the top left, tapping through to the Yahoo! Weather app, and
-upcoming events (today and tomorrow, nearest first, up to eight, with
-no heading, and no line at all when there are none) at the bottom
+upcoming events (starting at or after now, through the next 30 days
+via `events.upcoming`, nearest first, up to eight as before, with
+tomorrow prefixed 明日 and later days carrying their date, no
+heading, and no line at all when there are none; until
+calendar-gas serves `upcoming`, today + tomorrow are used) at the bottom
 left, tapping through to Google Calendar.
 At the top right, a 2x2 grid shows the asset delta
 (`asset.deltaPercent`), per-SNS unread counts
