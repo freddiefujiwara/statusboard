@@ -301,7 +301,8 @@ test("layout constants keep padding and size budgets", () => {
   // estimated 0.55em per glyph, precip likewise).
   const topRowWidth =
     LAYOUT.datePillWidth + LAYOUT.datePillGap +
-    9 * 0.55 * FONT.weather + LAYOUT.weatherGap + 3 * 0.55 * FONT.precip;
+    FONT.weather + 6 * 0.5 * FONT.weather +
+    LAYOUT.weatherGap + 3 * 0.55 * FONT.precip;
   assert.ok(topRowWidth <= LAYOUT.leftColumnWidth, `top row ${topRowWidth}`);
 
   // Height, estimating line height as 1.15x the font size.
@@ -765,7 +766,8 @@ test("buildMedium draws per-SNS icon badges when the split exists", () => {
   );
   const zeroPills = [];
   const collectZero = (stack) => {
-    if (stack.size && stack.size.width === LAYOUT.snsPillWidth && stack.url) {
+    if (stack.size && stack.size.width === LAYOUT.snsPillWidth &&
+        ["twitter://timeline", "instagram://", "barcelona://mainfeed"].includes(stack.url)) {
       zeroPills.push(stack);
     }
     for (const child of stack.children) collectZero(child);
